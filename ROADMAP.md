@@ -1,5 +1,13 @@
 # Roadmap
 
+## Current state (2026-12-28)
+- **Live:** v0.1.1, awaiting the owner's playtest.
+- **Not merged:** `v0.1.2-reel-feel` (calmer reel, catch card, sale toast) and `share-qr` (QR card, corrected live link).
+- **Next:** the owner plays v0.1.2 and says "ship" or lists changes; then v0.2.
+- Follows dev-sop v2.7 lite, as its first trial. Note here what the rules lacked and what was never used.
+  - Lacked: the kit's `build.mjs --stamp` would have overwritten this game's `version.json` and silenced its update bar, so the build writes the commit itself.
+  - Lacked: a build id taken from `GITHUB_SHA` breaks rollback, because it names the newest commit, not the one published.
+
 ## v0.1 — pixel prototype (done — awaiting playtest)
 Goal: the core loop is playable on a phone and feels good.
 - [x] Project setup: Phaser 3 + TypeScript + Vite, Vitest, Playwright.

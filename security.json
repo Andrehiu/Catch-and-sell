@@ -1,0 +1,11 @@
+{
+  "level": "offline",
+  "hosts": [],
+  "sources": [
+    "src",
+    "public",
+    "index.html"
+  ],
+  "liveBranch": "main",
+  "liveUrl": "https://andrehiu.github.io/Catch-and-sell/"
+}

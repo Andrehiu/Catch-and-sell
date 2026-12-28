@@ -137,7 +137,14 @@ export class FishView {
   }
 
   forceBite(): boolean { return this.session.forceBite(); }
-  forceCatch(): boolean { return this.session.forceCatch(); }
+  forceCatch(): boolean {
+    if (!this.session.forceCatch()) return false;
+    // handle the result right away (not on the next frame) so callers see a consistent state
+    this.prevPhase = 'result';
+    this.onResult();
+    this.render();
+    return true;
+  }
 
   private render(): void {
     const s = this.session;

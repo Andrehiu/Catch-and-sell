@@ -4,12 +4,12 @@ import { join, relative } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { stampServiceWorker } from './src/pwa/build';
 
-function gitBuildId(): string {
-  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 8);
+/** The commit that is checked out. Not GITHUB_SHA: on a rollback that names the newest commit, and players would never see the update. */
+function gitCommit(): string {
   try {
-    return execSync('git rev-parse --short=8 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
   } catch {
-    return Date.now().toString(36);
+    return '';
   }
 }
 
@@ -17,7 +17,7 @@ const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
 
 /** Writes dist/version.json and stamps the build id + precache list into dist/sw.js. */
-function pwaStamp(buildId: string): Plugin {
+function pwaStamp(buildId: string, commit: string): Plugin {
   let outDir = 'dist';
   return {
     name: 'pwa-stamp',
@@ -28,7 +28,7 @@ function pwaStamp(buildId: string): Plugin {
         .map((f) => relative(outDir, f).split('\\').join('/'))
         .filter((f) => f !== 'sw.js' && f !== 'version.json');
       const urls = ['./', ...files];
-      writeFileSync(join(outDir, 'version.json'), JSON.stringify({ build: buildId }));
+      writeFileSync(join(outDir, 'version.json'), JSON.stringify({ build: buildId, commit }));
       const sw = join(outDir, 'sw.js');
       writeFileSync(sw, stampServiceWorker(readFileSync(sw, 'utf8'), buildId, urls));
     },
@@ -36,11 +36,12 @@ function pwaStamp(buildId: string): Plugin {
 }
 
 export default defineConfig(({ command }) => {
-  const buildId = command === 'build' ? gitBuildId() : 'dev';
+  const commit = gitCommit();
+  const buildId = command === 'build' ? commit.slice(0, 8) || Date.now().toString(36) : 'dev';
   return {
     base: './',
     define: { __BUILD_ID__: JSON.stringify(buildId) },
-    plugins: [pwaStamp(buildId)],
+    plugins: [pwaStamp(buildId, commit)],
     build: { chunkSizeWarningLimit: 2000 },
     server: { host: '127.0.0.1', port: 5173 },
   };

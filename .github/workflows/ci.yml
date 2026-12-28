@@ -1,20 +1,38 @@
 name: CI
-on:
-  push:
-    paths-ignore: ['**.md', 'docs/**']
-  pull_request:
-    paths-ignore: ['**.md', 'docs/**']
+# Runs on every push, docs too: a required check that skips docs-only changes would block them forever.
+on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
-  test:
+  safety:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The branch itself: GitHub's temporary merge commit carries the owner's account email but is never published.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0 # the privacy scan reads every commit
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm run check
+        env:
+          QA_PRIVATE_TERMS: ${{ secrets.QA_PRIVATE_TERMS }} # optional; unset = term scan skipped
+      # Known holes in packages that ship to users. Dev tools are fixed in the next release instead.
+      - run: if [ -f package-lock.json ]; then npm audit --omit=dev --audit-level=high; fi
+  qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --trace off
+      - run: npm run qa

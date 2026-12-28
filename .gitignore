@@ -1,6 +1,13 @@
-node_modules
-dist
 test-results
 playwright-report
 *.local
-.env*
+node_modules/
+dist/
+.DS_Store
+*.log
+.qa-private-terms
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
