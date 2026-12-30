@@ -352,10 +352,11 @@ export class FishView implements View {
   }
 
   private renderRain(): void {
-    const { core } = this.app, g = this.rain.clear();
+    const { core } = this.app, g = this.rain.clear(), tint = core.raining ? THEME.hex.rain : THEME.hex.white;
+    for (const o of [this.bg, this.boat]) o.setTint(tint); // no grey layer on top: it cost a tenth of the frame rate
     if (!core.raining) return;
     const calm = this.app.calm();
-    g.fillStyle(0x5b6f86, 0.22).fillRect(0, 0, W, PANEL.y).lineStyle(1.4, 0xffffff, 0.5);
+    g.lineStyle(1.4, 0xffffff, 0.5);
     for (let i = 0; i < (calm ? 20 : 46); i++) {
       const y = (i * 97 + (calm ? 0 : this.time * (520 + (i % 5) * 60))) % (PANEL.y + 40) - 20, x = ((i * 53) % 410) - y * 0.12 + 30;
       g.lineBetween(x, y, x - 2.4, y + 17);
