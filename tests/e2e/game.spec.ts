@@ -55,6 +55,17 @@ test('a new player gets the first letter, then can fish', async ({ page }) => {
   await page.screenshot({ path: `${SHOT}/reeling.png` });
 });
 
+test('a dropped picture offers another try instead of broken art', async ({ page }) => {
+  let broken = true;
+  await page.route('**/art/scene_coral_bay.webp', (r) => (broken ? r.abort() : r.continue()));
+  await page.reload();
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => !!(window as any).__debug)).toBe(false); // the game waits
+  broken = false;
+  await page.mouse.click(195, 844 / 2 + 108);
+  await ready(page);
+});
+
 test('every tab opens', async ({ page }) => {
   await closeAll(page);
   for (const name of TABS) {

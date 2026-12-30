@@ -37,3 +37,8 @@ test('service worker controls the page and the game works offline', async ({ pag
   const box = await page.locator('#game canvas').boundingBox();
   expect(box!.width).toBeGreaterThan(100);
 });
+
+test('the built game loads every picture and starts', async ({ page }) => {
+  await page.goto(BASE + '?debug=1&sw=0');
+  await page.waitForFunction(() => !!(window as any).__debug); // BootScene starts the game only when all art is there
+});

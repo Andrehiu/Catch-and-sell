@@ -1,13 +1,13 @@
 // Bakes the painted art to public/art/*.webp. Run with `npm run art` after changing anything in art/. The game only loads the results.
 import { chromium } from '@playwright/test';
-import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { FISH_ART, paintFish } from './fish.mjs';
 import { SCENES } from './scenes.mjs';
 import { SPRITES } from './sprites.mjs';
 
 const OUT = new URL('../public/art/', import.meta.url).pathname;
-rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
+for (const f of readdirSync(OUT)) rmSync(`${OUT}/${f}`); // keep the folder: a running dev server loses a new one
 const browser = await chromium.launch();
 const page = await browser.newPage();
 let total = 0, count = 0;

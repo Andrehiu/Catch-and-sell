@@ -45,7 +45,7 @@ export class AquariumView implements View {
     this.tank.removeAll(true);
     this.swimmers = kept.map((id, i) => {
       const sp = getSpecies(id)!, w = Math.min(150, 34 + Math.sqrt(sp.avgSizeCm) * 6.2) * (n > 18 ? 0.8 : 1);
-      const x = 40 + ((i * 0.382) % 1) * 310, y = 165 + ((i * 0.618) % 1) * 450, img = art(scene, fishSmallArt(id), x, y, w);
+      const x = 40 + ((i * 0.755) % 1) * 310, y = 165 + ((i * 0.57) % 1) * 450, img = art(scene, fishSmallArt(id), x, y, w);
       const pad = Math.max(0, 48 - w * 0.55) / img.scale;
       img.setInteractive({ hitArea: { x: 0, y: -pad / 2, w: img.width, h: img.height + pad }, hitAreaCallback: (a: { y: number; h: number }, _x: number, py: number) => py >= a.y && py <= a.y + a.h && _x >= 0 && _x <= img.width });
       img.on('pointerup', () => { if (!this.app.modals.open) showFish(this.app, id); });

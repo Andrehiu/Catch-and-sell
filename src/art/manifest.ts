@@ -69,8 +69,10 @@ export const moonSpot = (region: string): readonly [number, number] => SUN[regio
 export const ANGLER_HAND = { x: 74, y: -25 };
 
 export function preloadArt(load: Phaser.Loader.LoaderPlugin): void {
-  for (const [id, a] of Object.entries(ART)) load.image(id, `art/${a.file}.webp`);
+  for (const id of missingArt(load.textureManager)) load.image(id, `art/${ART[id].file}.webp`);
 }
+/** Pictures that are not loaded (yet, or because the connection dropped). */
+export const missingArt = (textures: Phaser.Textures.TextureManager): string[] => Object.keys(ART).filter((id) => !textures.exists(id));
 
 /** Add a picture at logical width `width` (default: its natural logical size), whatever its real pixel size. */
 export function art(scene: Phaser.Scene, id: string, x: number, y: number, width?: number): Phaser.GameObjects.Image {

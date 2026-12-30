@@ -278,11 +278,11 @@ export class FishView implements View {
     else if (caught) { head = 'Nice catch!'; sub = full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
     else if (s.phase === 'waiting') { head = 'Waiting for a bite'; sub = 'When the bobber dives, tap anywhere.'; label = 'Wait for it…'; on = false; }
     else if (s.phase === 'bite') { head = 'A bite!'; sub = 'Tap now!'; label = 'Hook it!'; }
-    else if (reeling) { head = s.inGrace ? 'Get ready' : s.tired ? 'It is getting tired' : 'Keep the marker in the green'; label = s.inGrace ? 'Get ready…' : 'Hold to reel'; }
+    else if (reeling) { head = s.inGrace ? 'Get ready' : s.tired ? 'It is getting tired' : 'Stay in the green'; label = s.inGrace ? 'Get ready…' : 'Hold to reel'; }
     else if (full) { head = 'The cooler is full'; sub = 'The shop sells a fish every few seconds. A bigger cooler or a faster counter helps.'; label = 'Cooler full'; on = false; }
     else sub = this.idleHint();
     this.status.setText(head);
-    fit(this.status, reeling ? 226 : 322);
+    fit(this.status, reeling ? 200 : 322);
     this.sub.setText(sub).setVisible(!reeling);
     const sp = reeling && s.fish ? getSpecies(s.fish.speciesId)! : null;
     this.feel.setVisible(!!sp);

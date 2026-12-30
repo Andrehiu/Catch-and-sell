@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import { THEME, preloadArt } from '../art/manifest';
-import { DPR, H, W } from '../ui/kit';
+import { THEME, missingArt, preloadArt } from '../art/manifest';
+import { Button, DPR, H, W } from '../ui/kit';
 
 /** Loads the pictures behind a small progress bar. */
 export class BootScene extends Phaser.Scene {
@@ -16,8 +16,13 @@ export class BootScene extends Phaser.Scene {
     };
     draw(0);
     this.load.on('progress', draw);
+    this.load.maxRetries = 3;
     preloadArt(this.load);
   }
 
-  create(): void { this.scene.start('Game'); }
+  create(): void {
+    if (missingArt(this.textures).length === 0) { this.scene.start('Game'); return; }
+    this.add.text(W / 2, H / 2 + 50, 'Some pictures did not load.', { fontFamily: THEME.body, fontSize: '16px', color: THEME.soft, resolution: DPR }).setOrigin(0.5);
+    new Button(this, W / 2, H / 2 + 108, 200, 54, 'Try again', () => this.scene.restart());
+  }
 }
