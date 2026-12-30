@@ -1,10 +1,9 @@
 # Roadmap
 
 ## Current state (2026-12-30)
-- **Live:** v1.1 (commit 1225ea6).
-- **Roll back to:** 00a2b42 (v1.0 plus boats). v1.1 progress survives it, except that golden fish still in the cooler sell as ordinary ones.
+- **Live:** v1.2 (commit 3516727).
+- **Roll back to:** 1225ea6 (v1.1). v1.2 progress survives it, but v1.1 may sell a fish that was set aside for a wish.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
-- **Built, not live:** v1.2, brief below, on `claude/great-hamilton-eh0tbb`.
 - **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
@@ -63,7 +62,7 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **Green tests hid a broken screen:** 15 of 15 passed while every picture was missing. Only the screenshot step caught it. Keep that step, and test that all art loads.
 - **Let a bot play the whole game:** it found a 48-minute fight, legends arriving after 5 minutes, and requests nobody could finish. No unit test would have.
 - **The fresh-eyes and checker session paid for itself:** 20 findings, 7 of them lost progress or wrong purchases, none caught by 65 green tests. Left on purpose: leaving the screen or the app with the catch card open sends that fish to the shop (a first legend is always kept).
-- **A bot can be too kind:** it paused before each cast, a person taps straight through. That hid a bug that emptied the water. Bots need an impatient mode.
+- **A bot can be too kind:** it paused before each cast, a person taps straight through. That hid a bug that emptied the water. The bot has an impatient mode since v1.2.
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
 - **A test that fails once is a bug report:** CI passed on the branch and failed on `main` for the same commit. It was a real lost tap, not a flaky test.
 - **Check CI on `main` after a release too:** the deploy went green while that run failed.
