@@ -35,7 +35,7 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **Let a bot play the whole game:** it found a 48-minute fight, legends arriving after 5 minutes, and requests nobody could finish. No unit test would have.
 - **The fresh-eyes and checker session paid for itself:** 20 findings, 7 of them lost progress or wrong purchases, none caught by 65 green tests. Left on purpose: leaving the screen or the app with the catch card open sends that fish to the shop (a first legend is always kept).
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
-- **A test that fails once is a bug report:** CI failed one run in three on the released commit. It was a real lost tap, not a flaky test.
+- **A test that fails once is a bug report:** CI passed on the branch and failed on `main` for the same commit. It was a real lost tap, not a flaky test.
 - **Check CI on `main` after a release too:** the deploy went green while that run failed.
 - **Short timers need a real clock:** locks counted in game time ran several times too long on slow frames.
 - **`workers: 1` cost 4 minutes per run:** two workers and no 60 s hangs brought it to 40 s.
