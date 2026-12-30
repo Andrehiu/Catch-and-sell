@@ -14,11 +14,11 @@ export function playThrough(seed: number, maxHours: number) {
   const cfg = makeConfig(false);
   let t = 0;
   const g = new Game(cfg, createDefaultState(new Date(0)), () => new Date(t * 1000), rng);
-  const s = new FishingSession(rng, cfg, () => g.rollFish(rng), () => ({ bite: g.biteFactor, zone: g.zoneFactor }));
+  const s = new FishingSession(rng, cfg, () => g.rollFish(rng), () => ({ bite: g.biteFactor, zone: g.zoneFactor, chest: g.chestChance }));
   const log: Record<string, number> = {};
   const mark = (k: string) => { log[k] ??= Math.round(t / 6) / 10; };
   const DT = 1 / 40, LAG = 10;
-  let full = 0, casts = 0, caught = 0;
+  let full = 0, casts = 0, caught = 0, chests = 0;
   const step = (hold = false) => { t += DT; g.tick(DT); g.tickShop(DT); return s.update(DT, hold); };
   const pause = (sec: number) => { for (let i = 0; i < sec / DT; i++) step(); };
   const buy = () => {
@@ -42,6 +42,10 @@ export function playThrough(seed: number, maxHours: number) {
     // a player who follows requests here, and passes on the ones for other waters
     g.state.requests.forEach((r, i) => { if (getSpecies(r.speciesId)!.region !== g.state.region) g.skipRequest(i); });
     if (!g.canCast()) { full += DT; step(); continue; }
+    // look, then cast at the most interesting shadow
+    for (let i = 0; i < 1.2 / DT; i++) { step(); g.tickSchool(DT); }
+    const worth = (f: { speciesId: string; sizeCm: number }) => g.price(f) * (g.state.dex[f.speciesId] ? 1 : 5);
+    g.aim([...g.school.shadows].sort((a, b) => worth(b.fish) - worth(a.fish))[0] ?? null);
     s.cast(); casts++;
     while (s.phase === 'waiting') step();
     pause(0.4);
@@ -55,6 +59,7 @@ export function playThrough(seed: number, maxHours: number) {
       if (sp.rarity === 'legendary') mark(`legend ${sp.id}`);
       if (!(sp.id in g.state.aquarium) && g.tier('boat') > 0) g.keep(s.fish);
       g.release();
+      if (s.chest) { chests++; if (chests % 2) { g.openChest(); if (g.state.treasures.length === 8) mark('all treasures'); } } // grabs every other one
     }
     pause(2);
     buy();

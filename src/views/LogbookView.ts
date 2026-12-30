@@ -70,6 +70,7 @@ export class LogbookView implements View {
         const pic = this.put(art(scene, fishSmallArt(sp.id), x + CELL.w / 2, cy + 36, 102));
         if (!got) pic.setTintFill(open ? 0xb8a78c : 0xd3c5ab);
         this.put(fit(title(scene, x + CELL.w / 2, cy + 76, got ? sp.name : '???', 14), CELL.w - 12));
+        if (core.state.golds[sp.id]) this.put(art(scene, 'ui.sparkle', x + CELL.w - 16, cy + 16, 24)).setTint(0xe0a020);
         const when = sp.when && !r.dark ? (sp.when === 'night' ? ', night' : ', day') : '';
         this.put(fit(text(scene, x + CELL.w / 2, cy + 95, `${getRarity(sp.rarity).label}${got ? '' : when}`, 13, RARITY_COLOR[sp.rarity]), CELL.w - 10));
         this.tapZone(x, cy, CELL.w, CELL.h, () => showFish(this.app, sp.id));

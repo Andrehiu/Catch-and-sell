@@ -86,7 +86,8 @@ export class ShopView implements View {
   refresh(): void {
     const { core } = this.app, s = core.state;
     this.today.setText(`Earned today: ${fmt(core.todayCoins())} coins`);
-    if (SHORT) this.boardSub.setText(`Earned today: ${fmt(core.todayCoins())}`);
+    const star = core.special ? getSpecies(core.special)!.name : '';
+    fit(this.boardSub.setText(star ? `Double today: ${star}` : SHORT ? `Earned today: ${fmt(core.todayCoins())}` : 'Filled as those fish sell'), 222);
     this.rows.forEach((r, i) => {
       const q = s.requests[i];
       (r.box.getData('filled') as Phaser.GameObjects.Image[]).forEach((o) => o.setVisible(!!q));

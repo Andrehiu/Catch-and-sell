@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const SHOT = 'docs/screenshots/v1.0';
+const SHOT = 'docs/screenshots/v1.1';
 const ACTION = { x: 195, y: 718 };
 const AGAIN = { x: 279, y: 718 };
 const KEEP = { x: 112, y: 718 };
@@ -336,4 +336,50 @@ test.describe('phone browser with its bars showing', () => {
       await page.screenshot({ path: `${SHOT}/short-${name}.png` });
     }
   });
+});
+
+test('tapping a shadow casts at that fish', async ({ page }) => {
+  await closeAll(page);
+  await page.waitForFunction(() => (window as any).__debug.hint().shadows.length === 3);
+  const s = (await hint(page)).shadows[2];
+  await page.mouse.click(s.x, s.y);
+  await page.waitForFunction(() => ['waiting', 'bite'].includes((window as any).__debug.phase()));
+  expect((await hint(page)).shadows).toHaveLength(2);
+  await expect(async () => {
+    if ((await dbg(page, 'phase')) === 'waiting') await dbg(page, 'forceBite');
+    if ((await dbg(page, 'phase')) === 'bite') await page.mouse.click(195, 420);
+    expect(await dbg(page, 'phase')).toBe('reeling');
+  }).toPass({ timeout: 10_000 });
+  await dbg(page, 'forceCatch');
+  await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
+  expect(Object.keys((await state(page)).dex)).toEqual([s.species]);
+});
+
+test('a chest beside a golden fish goes to the aquarium', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'give', { clock: 306 });
+  await page.waitForFunction(() => (window as any).__debug.hint().shadows.length === 3);
+  await dbg(page, 'gild');
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `${SHOT}/rain.png` });
+  await hookOne(page);
+  await dbg(page, 'forceChest');
+  await page.waitForTimeout(1100);
+  await page.screenshot({ path: `${SHOT}/chest.png` });
+  await page.evaluate(() => { (window as any).__debug.hint().chest.got = 1; });
+  await dbg(page, 'forceCatch');
+  await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOT}/golden.png` });
+  expect((await hint(page)).cardName).toMatch(/^Golden /);
+  expect((await state(page)).treasures).toHaveLength(1);
+  await page.mouse.click(AGAIN.x, AGAIN.y);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'chest');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOT}/treasure.png` });
+  await closeAll(page);
+  await goTab(page, 'aquarium');
+  await closeAll(page);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOT}/tank.png` });
 });

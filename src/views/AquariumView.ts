@@ -1,8 +1,9 @@
 import type Phaser from 'phaser';
-import { THEME, art, fishSmallArt, sceneArt } from '../art/manifest';
+import { THEME, art, fishSmallArt, sceneArt, treasureArt } from '../art/manifest';
 import { FISH, getSpecies } from '../data/fish';
 import type { App, View } from '../ui/app';
 import { Button, CUT, W, fit, panel, text, title, wrap } from '../ui/kit';
+import { TREASURES } from '../data/treasures';
 import { showFish } from './cards';
 
 interface Swimmer { id: string; img: Phaser.GameObjects.Image; x: number; y: number; vx: number; phase: number; w: number }
@@ -15,6 +16,7 @@ export class AquariumView implements View {
   private readonly sub: Phaser.GameObjects.Text;
   private readonly empty: Phaser.GameObjects.Container;
   private swimmers: Swimmer[] = [];
+  private readonly decor: Phaser.GameObjects.Container;
   private bubbles: Phaser.GameObjects.Image[] = [];
   private key = '';
   private time = 0;
@@ -22,6 +24,7 @@ export class AquariumView implements View {
   constructor(private readonly app: App) {
     const { scene } = app;
     this.tank = scene.add.container(0, 0);
+    this.decor = scene.add.container(0, 0);
     this.bubbles = Array.from({ length: 10 }, (_, i) => art(scene, 'ui.bubble', (i * 83) % 380, 200 + ((i * 131) % (500 - CUT)), 7 + (i % 4) * 3).setAlpha(0.7));
     this.head = title(scene, W / 2, 86, '', 20);
     this.sub = text(scene, W / 2, 108, '', 14, THEME.soft);
@@ -30,7 +33,7 @@ export class AquariumView implements View {
       text(scene, W / 2, 74, 'When you catch a fish, choose "Keep in tank" and it moves in here.', 15, THEME.soft, wrap(262)),
       new Button(scene, W / 2, 130, 180, 48, 'Go fishing', () => app.go('fish')).root,
     ]);
-    this.root = scene.add.container(0, 0, [art(scene, sceneArt('aquarium'), 0, -CUT).setOrigin(0, 0), ...this.bubbles, this.tank, panel(scene, 60, 66, 270, 56, THEME.hex.paper, 16, 0.92), this.head, this.sub, this.empty]);
+    this.root = scene.add.container(0, 0, [art(scene, sceneArt('aquarium'), 0, -CUT).setOrigin(0, 0), this.decor, ...this.bubbles, this.tank, panel(scene, 60, 66, 270, 56, THEME.hex.paper, 16, 0.92), this.head, this.sub, this.empty]);
     this.refresh();
   }
 
@@ -39,6 +42,10 @@ export class AquariumView implements View {
     this.head.setText(`Aquarium ${n}/${FISH.length}`);
     fit(this.sub.setText(n ? `Visitors pay ${Math.round(core.aquariumBonus * 100)}% more at the shop` : 'Every kind you keep adds 1% to prices'), 256);
     this.empty.setVisible(n === 0);
+    if (this.decor.length !== core.state.treasures.length) {
+      this.decor.removeAll(true);
+      for (const t of TREASURES) if (core.state.treasures.includes(t.id)) this.decor.add(art(scene, treasureArt(t.id), t.x, t.y - CUT, t.size).setOrigin(0.5, 1));
+    }
     const key = kept.join();
     if (key === this.key) return;
     this.key = key;

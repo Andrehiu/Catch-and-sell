@@ -8,10 +8,14 @@ export interface CaughtFish {
   sizeCm: number;
   /** Landed without letting the needle slip out of the green: sells for more. */
   perfect?: boolean;
+  /** A rare golden one: worth GOLDEN_FACTOR times as much. */
+  golden?: boolean;
 }
 
 export const SIZE_VARIATION = 0.2;
 export const PERFECT_BONUS = 1.25;
+export const GOLDEN_FACTOR = 5;
+export const GOLDEN_CHANCE = 1 / 60;
 
 export function rollSize(rng: Rng, avgCm: number): number {
   const factor = randRange(rng, 1 - SIZE_VARIATION, 1 + SIZE_VARIATION);
@@ -32,5 +36,5 @@ export function sizeFactor(fish: CaughtFish): number {
 export function priceFor(fish: CaughtFish, shopFactor = 1): number {
   const sp = getSpecies(fish.speciesId);
   if (!sp) return 0;
-  return Math.round(sp.basePrice * getRegion(sp.region).priceMult * sizeFactor(fish) * (fish.perfect ? PERFECT_BONUS : 1) * shopFactor);
+  return Math.round(sp.basePrice * getRegion(sp.region).priceMult * sizeFactor(fish) * (fish.perfect ? PERFECT_BONUS : 1) * (fish.golden ? GOLDEN_FACTOR : 1) * shopFactor);
 }

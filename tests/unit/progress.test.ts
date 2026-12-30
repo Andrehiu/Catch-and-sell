@@ -30,7 +30,7 @@ describe('upgrades', () => {
   });
 
   it('buying takes the coins once and stops at the top', () => {
-    const g = game({ coins: 1300, goals: GOALS.map((x) => x.id) });
+    const g = game({ coins: 1600, goals: GOALS.map((x) => x.id) });
     expect(g.setRegion('north_atlantic')).toBe(false);
     expect(g.buy('boat')).toBe(true);
     expect(g.state.coins).toBe(100);

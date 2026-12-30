@@ -21,11 +21,11 @@ export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'boat', title: 'Boat', tiers: [ // value = highest region index it reaches
       t('Rowboat', 0, 0, 'Reaches Coral Bay'),
-      t('Skiff', 1200, 1, 'Opens the North Atlantic'),
-      t('Riverboat', 7500, 2, 'Opens the Amazon River'),
-      t('Icebreaker', 24000, 3, 'Opens the Frozen Fjord'),
-      t('Cruiser', 65000, 4, 'Opens the Sakura Coast'),
-      t('Submersible', 150000, 5, 'Opens the Midnight Trench'),
+      t('Skiff', 1500, 1, 'Opens the North Atlantic'),
+      t('Riverboat', 9500, 2, 'Opens the Amazon River'),
+      t('Icebreaker', 34000, 3, 'Opens the Frozen Fjord'),
+      t('Cruiser', 90000, 4, 'Opens the Sakura Coast'),
+      t('Submersible', 210000, 5, 'Opens the Midnight Trench'),
     ],
   },
   {

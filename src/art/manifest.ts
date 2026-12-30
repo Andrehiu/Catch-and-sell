@@ -9,6 +9,7 @@ import { CUSTOMERS } from '../data/customers';
 import { FISH } from '../data/fish';
 import type { RarityId } from '../data/rarities';
 import { REGIONS } from '../data/regions';
+import { TREASURES } from '../data/treasures';
 
 const HEX = {
   paper: 0xfaf3e6, paperDeep: 0xefe3cc, line: 0xd9c6a8, ink: 0x4a3b2e, accent: 0xb4583a, accentDeep: 0x94442b,
@@ -42,7 +43,7 @@ const UI: Record<string, [number, number]> = {
   angler: [240, 190], angler_1: [240, 190], angler_2: [240, 190], angler_3: [240, 190], angler_4: [240, 190], angler_5: [240, 190],
   bobber: [36, 48], coin: [48, 48], moon: [110, 110], sparkle: [32, 32], bubble: [24, 24], heart: [32, 32],
   boat_skiff: [200, 120], boat_riverboat: [200, 120], boat_icebreaker: [200, 120], boat_cruiser: [200, 120], boat_submersible: [200, 120],
-  up_rod: [96, 96], up_bait: [96, 96], up_cooler: [96, 96], up_counter: [96, 96], up_sign: [96, 96], letter: [96, 96], trophy: [96, 96],
+  up_rod: [96, 96], up_bait: [96, 96], up_cooler: [96, 96], up_counter: [96, 96], up_sign: [96, 96], letter: [96, 96], trophy: [96, 96], chest: [100, 100],
 };
 const ICONS = ['fish', 'shop', 'upgrades', 'aquarium', 'logbook', 'gear', 'map', 'sun', 'moon', 'lock', 'check'];
 
@@ -50,6 +51,7 @@ export const fishArt = (speciesId: string) => `fish.${speciesId}`;
 export const fishSmallArt = (speciesId: string) => `fish_s.${speciesId}`;
 export const sceneArt = (id: string) => `scene.${id}`;
 export const thumbArt = (id: string) => `thumb.${id}`;
+export const treasureArt = (id: string) => `ui.tr_${id}`;
 export const customerArt = (id: string) => `ui.cust_${id}`;
 /** Pictures of the boats you can buy, by tier (tier 0 is the rowboat you start with). */
 export const boatArt = (tier: number) => ['ui.angler', 'ui.boat_skiff', 'ui.boat_riverboat', 'ui.boat_icebreaker', 'ui.boat_cruiser', 'ui.boat_submersible'][tier];
@@ -57,12 +59,16 @@ export const boatArt = (tier: number) => ['ui.angler', 'ui.boat_skiff', 'ui.boat
 /** The player aboard that boat, for the fishing screen. */
 export const anglerArt = (tier: number) => (tier ? `ui.angler_${tier}` : 'ui.angler');
 
+/** Multiplied over a picture to turn a fish golden. */
+export const GOLD_TINT = 0xffd35c;
+
 /** id → file and logical size (the size in game pixels at scale 1). */
 export const ART: Record<string, ArtEntry> = {
   ...Object.fromEntries(FISH.flatMap((f) => [[fishArt(f.id), e(`fish_${f.id}`, 320, 180)], [fishSmallArt(f.id), e(`fish_${f.id}_s`, 320, 180)]])),
   ...Object.fromEntries([...REGIONS.map((r) => r.id as string), 'shop', 'aquarium'].flatMap((id) => [[sceneArt(id), e(`scene_${id}`, 390, 844)], [thumbArt(id), e(`thumb_${id}`, 390, 844)]])),
   ...Object.fromEntries(CUSTOMERS.map((c) => [customerArt(c.id), e(`cust_${c.id}`, 110, 170)])),
   ...Object.fromEntries(Object.entries(UI).map(([id, [w, h]]) => [`ui.${id}`, e(id, w, h)])),
+  ...Object.fromEntries(TREASURES.map((t) => [treasureArt(t.id), e(`tr_${t.id}`, 100, 100)])),
   ...Object.fromEntries(ICONS.map((id) => [`ui.ic_${id}`, e(`ic_${id}`, 48, 48)])),
 };
 

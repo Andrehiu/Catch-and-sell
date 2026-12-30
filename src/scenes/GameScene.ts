@@ -70,7 +70,7 @@ export class GameScene extends Phaser.Scene {
     const rng: Rng = Number.isFinite(seed) ? mulberry32(seed) : Math.random;
 
     this.core = new Game(config, this.slot.load(), () => new Date(), rng);
-    const session = new FishingSession(rng, config, () => this.core.rollFish(rng), () => ({ bite: this.core.biteFactor, zone: this.core.zoneFactor }));
+    const session = new FishingSession(rng, config, () => this.core.rollFish(rng), () => ({ bite: this.core.biteFactor, zone: this.core.zoneFactor, chest: this.core.chestChance }));
     this.modals = new Modals(this);
     this.wasNight = isNight(this.core.state.clock);
 
@@ -281,6 +281,8 @@ export class GameScene extends Phaser.Scene {
       phase: () => views.fish.session.phase,
       forceBite: () => views.fish.session.forceBite(),
       forceCatch: () => views.fish.forceCatch(),
+      forceChest: () => { views.fish.session.chest = { at: 0.82, got: 0 }; },
+      gild: () => { for (const s of this.core.school.shadows) s.fish.golden = true; },
       hint: () => views.fish.hint,
       tab: () => this.tab,
       modal: () => modals.open,
@@ -303,6 +305,8 @@ declare global {
       phase(): string;
       forceBite(): boolean;
       forceCatch(): boolean;
+      forceChest(): void;
+      gild(): void;
       hint(): FishView['hint'];
       tab(): string;
       modal(): string | null;

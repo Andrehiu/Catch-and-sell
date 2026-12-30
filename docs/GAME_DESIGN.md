@@ -1,11 +1,11 @@
-# Catch & Sell: game design (v1.0)
+# Catch & Sell: game design (v1.1)
 
 ## Pitch
 A relaxed phone game. Grandma left you her fish shop, a rowboat and a logbook with six empty pages: the legendary fish she saw and never landed.
 Fish six waters, let the shop sell the catch, buy better gear, and fill the book. Nothing is ever lost and no timer punishes you.
 
 ## Loop
-1. **Fish:** cast, wait, tap on the bite, hold to reel.
+1. **Fish:** pick a shadow and cast at it, tap on the bite, hold to reel.
 2. **Decide:** send the catch to the shop, or keep the first good one of each kind in the aquarium.
 3. **Shop:** sells the oldest fish in the cooler by itself, also while the game is closed. Customers leave requests for a bonus.
 4. **Harbour:** coins buy six upgrade lines. Each boat opens the next water, and you fish from it.
@@ -14,6 +14,11 @@ Fish six waters, let the shop sell the catch, buy better gear, and fill the book
 Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, customers, letters, goals) and `src/game/config.ts`.
 
 ## Fishing
+- **Shadows:** three swim by at a time, in the shape of the real fish. Tap one and that fish bites; the Cast button takes any of them. Better fish leave sooner. Each shadow has half the rod's luck, because you choose among three.
+- **Golden fish:** a rare glowing shadow of any ordinary fish, worth 5×. The logbook marks the kinds you have.
+- **Chest:** sometimes stands on the track outside the green. Rest the marker on it for 0.8 s, then land the fish: one of 8 treasures for the aquarium, later coins. It costs the perfect catch.
+- **Lucky shadow:** every third perfect catch brings a Rare or Epic shadow.
+- **Rain:** 90 s in every 7 minutes. Bites come sooner and shadows return faster.
 - **Bite:** 1.5 s to tap, anywhere on the screen. Missing costs nothing.
 - **Reel:** hold pushes the marker right, letting go lets it drift left. In the green the meter fills, outside it drains slowly. An empty meter means the fish swims off.
 - **Fight styles:** steady, darter (quick zone), heavy (sluggish marker), glider (long slow sweeps). Shown in the logbook after the first catch.
@@ -39,10 +44,11 @@ Rarity is always shown as text and colour. Price = base price × size × water �
 The 30 ordinary fish are real and so are their facts. The six legends are made up.
 
 ## People
+One fish a day, picked by the date, sells for double (from the second boat on).
 Six regulars, up to three requests at a time. A request fills as those fish sell. Each one filled gives a heart; hearts open their story at 1, 4 and 9.
 
 ## Pacing
-A bot that never misses reaches the boats at about 7, 25, 57, 87 and 170 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
+A bot that never misses reaches the boats at about 7, 26, 62, 116 and 175 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
 
 ## Saving
 On the phone only (`localStorage`), after every change (`src/game/save.ts`). Safety nets: a second copy (survives a rollback to an older version), a one-time copy of a pre-1.0 save, a save this version can't read is set aside, and a tab that is out of date stops saving.

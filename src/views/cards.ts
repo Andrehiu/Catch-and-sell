@@ -1,10 +1,11 @@
 import type Phaser from 'phaser';
-import { RARITY_COLOR, RARITY_TINT, THEME, art, customerArt, fishArt, fishSmallArt, thumbArt } from '../art/manifest';
+import { RARITY_COLOR, RARITY_TINT, THEME, art, customerArt, fishArt, fishSmallArt, thumbArt, treasureArt } from '../art/manifest';
 import { CUSTOMERS, STORY_HEARTS } from '../data/customers';
 import { getSpecies, speciesInRegion } from '../data/fish';
 import type { LetterDef } from '../data/letters';
 import { getRarity } from '../data/rarities';
 import { REGIONS, getRegion, type RegionId } from '../data/regions';
+import type { TreasureDef } from '../data/treasures';
 import { getUpgrade } from '../data/upgrades';
 import { FIGHT } from '../game/fishing';
 import type { App } from '../ui/app';
@@ -57,7 +58,7 @@ export function showFish(app: App, id: string): void {
     c.add(text(c.scene, 0, 246, `${getRarity(sp.rarity).label}, ${region.name}`, 15, RARITY_COLOR[sp.rarity]));
     const kept = app.core.state.aquarium[id];
     const unknown = sp.rarity === 'legendary' ? (app.core.rumourHeard(sp.region) ? 'It is out there. Keep casting.' : 'Meet the five other fish here first.') : app.core.regionOpen(sp.region) ? 'Not caught yet.' : `You need the ${getUpgrade('boat').tiers[REGIONS.indexOf(region)].name} to get there.`;
-    const lines = got ? [sp.fact, '', `Caught ${got.count}, biggest ${got.bestSizeCm} cm`, `${when}. ${FIGHT[sp.fight].label}.`, kept ? `In your tank: ${kept} cm` : ''] : [unknown, '', `${when}.`];
+    const lines = got ? [sp.fact, '', `Caught ${got.count}, biggest ${got.bestSizeCm} cm`, `${when}. ${FIGHT[sp.fight].label}.`, app.core.state.golds[id] ? `Golden ones: ${app.core.state.golds[id]}` : '', kept ? `In your tank: ${kept} cm` : ''].filter((l, i) => l || i === 1) : [unknown, '', `${when}.`];
     const body = c.add(text(c.scene, 0, 268, lines.join('\n').trim(), 16, THEME.soft, wrap(290)).setOrigin(0.5, 0));
     const y = 268 + body.height + 42;
     c.button(y, 'Close', undefined, 'plain');
@@ -154,5 +155,19 @@ export function showStale(app: App): void {
     c.add(text(c.scene, 0, 92, 'You played on in another tab. Load that game here?', 16, THEME.soft, wrap(284)));
     c.button(158, 'Play here', () => location.reload());
     return 200;
+  });
+}
+
+export function showChest(app: App, found: { treasure?: TreasureDef; coins?: number }): void {
+  const t = found.treasure;
+  app.modals.show('chest', (c) => {
+    app.audio.play('goal');
+    c.add(text(c.scene, 0, 30, t ? 'In the chest' : 'The chest is full of coins', 15, THEME.soft));
+    c.add(art(c.scene, t ? treasureArt(t.id) : 'ui.chest', 0, 112, 120));
+    c.add(fit(title(c.scene, 0, 200, t ? t.name : `+${fmt(found.coins ?? 0)}`, 25), 296));
+    c.add(text(c.scene, 0, 244, t ? t.text : 'You already have every treasure.', 16, THEME.soft, wrap(284)));
+    if (t) c.add(text(c.scene, 0, 286, `It is in your aquarium now. ${app.core.state.treasures.length} of 8.`, 14, THEME.good));
+    c.button(334, 'Lovely');
+    return 376;
   });
 }

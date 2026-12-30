@@ -1,5 +1,6 @@
 import { getSpecies } from '../data/fish';
 import { CUSTOMERS } from '../data/customers';
+import { getTreasure } from '../data/treasures';
 import { isRegionId } from '../data/regions';
 import type { CaughtFish } from './fish';
 import { SAVE_VERSION, createDefaultState, type DexEntry, type FishRequest, type GameState, type Stats } from './state';
@@ -47,7 +48,7 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
   if (Array.isArray(data.cooler)) {
     for (const f of data.cooler) {
       if (isObj(f) && typeof f.speciesId === 'string' && getSpecies(f.speciesId) && isNum(f.sizeCm) && f.sizeCm > 0) {
-        if (cooler.length < COOLER_LIMIT) cooler.push({ speciesId: f.speciesId, sizeCm: f.sizeCm, ...(f.perfect === true ? { perfect: true } : {}) });
+        if (cooler.length < COOLER_LIMIT) cooler.push({ speciesId: f.speciesId, sizeCm: f.sizeCm, ...(f.perfect === true ? { perfect: true } : {}), ...(f.golden === true ? { golden: true } : {}) });
       }
     }
   }
@@ -82,6 +83,7 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
   }
 
   return {
+    ...data, // fields from a newer version survive a rollback to this one
     version: SAVE_VERSION,
     coins: isNum(data.coins) && data.coins >= 0 ? Math.floor(data.coins) : 0,
     cooler,
@@ -102,6 +104,10 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
     clock: isNum(data.clock) && data.clock >= 0 ? data.clock : 0,
     lastSeen: isNum(data.lastSeen) && data.lastSeen > 0 ? data.lastSeen : 0,
     tips: strings(data.tips),
+    golds: Object.fromEntries(Object.entries(numbers(data.golds)).filter(([id]) => getSpecies(id))),
+    treasures: strings(data.treasures).filter((id) => getTreasure(id)),
+    luck: Math.min(3, count(data.luck)),
+    special: isObj(data.special) && typeof data.special.date === 'string' && typeof data.special.speciesId === 'string' && getSpecies(data.special.speciesId) ? { date: data.special.date, speciesId: data.special.speciesId } : null,
   };
 }
 
@@ -124,7 +130,7 @@ export function loadState(storage: StorageLike | null, now: Date = new Date()): 
       keepOnce(storage!, UNREADABLE_KEY, raw);
       return parseSave(copy, now);
     }
-    if (isV1(raw)) return parseSave(raw, now);
+    if (isV1(raw)) return withExtras(parseSave(raw, now), raw, storage!);
     const old = parseSave(raw, now);
     if (!readable(copy)) {
       keepOnce(storage!, BACKUP_KEY, raw);
@@ -136,6 +142,19 @@ export function loadState(storage: StorageLike | null, now: Date = new Date()): 
     return { ...full, dex, coins: Math.max(full.coins, old.coins), cooler: old.cooler.length > full.cooler.length ? old.cooler : full.cooler };
   } catch {
     return createDefaultState(now);
+  }
+}
+
+/** v1.0 drops the fields v1.1 added, so they also live under their own key and come back after a rollback. */
+export const EXTRAS_KEY = 'catchandsell.save.v1.extras';
+function withExtras(state: GameState, raw: string, storage: StorageLike): GameState {
+  if (raw.includes('"golds"')) return state;
+  const extras = storage.getItem(EXTRAS_KEY);
+  if (!extras) return state;
+  try {
+    return parseSave(JSON.stringify({ ...state, ...JSON.parse(extras) }));
+  } catch {
+    return state;
   }
 }
 
@@ -152,6 +171,7 @@ export function saveState(storage: StorageLike | null, state: GameState): boolea
     const raw = serializeState(state);
     storage?.setItem(SAVE_KEY, raw);
     storage?.setItem(COPY_KEY, raw);
+    storage?.setItem(EXTRAS_KEY, JSON.stringify({ golds: state.golds, treasures: state.treasures, luck: state.luck }));
     return !!storage;
   } catch {
     return false;

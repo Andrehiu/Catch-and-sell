@@ -24,6 +24,8 @@ export const REEL = {
   graceSec: 0.8, // after hooking: needle and meter frozen, holding ignored
   tireSec: 12, // after this long the fish tires: its green zone grows, so no fight drags on
   tireRate: 0.06, // zone growth per second once tired (fraction of its first width)
+  chestSec: 0.8, // hold the marker on a treasure chest this long (in total) to grab it
+  chestReach: 0.05, // how near the marker must be
   perfectSlipSec: 0.05, // total time outside the green that still counts as a perfect catch
 };
 
@@ -52,6 +54,8 @@ export class FishingSession {
   wobble = 0;
   /** Seconds the needle has spent outside the green (after the grace period). */
   slipped = 0;
+  /** A treasure chest beside the green zone: where it is, and how far it is grabbed (1 = yours, if the fish is landed). */
+  chest: { at: number; got: number } | null = null;
   private fight = FIGHT.steady;
   private fillRate = 0.13;
   zoneCenter = 0.5;
@@ -71,7 +75,7 @@ export class FishingSession {
     private readonly config: GameConfig,
     private readonly rollFish: () => CaughtFish,
     /** Upgrades in force right now: bait (shorter wait) and rod (wider green zone). */
-    private readonly gear: () => { bite: number; zone: number } = () => ({ bite: 1, zone: 1 }),
+    private readonly gear: () => { bite: number; zone: number; chest?: number } = () => ({ bite: 1, zone: 1 }),
   ) {}
 
   /** Still on course for a perfect catch? */
@@ -88,6 +92,7 @@ export class FishingSession {
     this.phase = 'waiting';
     this.outcome = null;
     this.fish = null;
+    this.chest = null;
     this.waitLeft = randRange(this.rng, this.config.biteWaitMinSec, this.config.biteWaitMaxSec) * this.gear().bite;
     return true;
   }
@@ -113,6 +118,8 @@ export class FishingSession {
     this.needle = 0.5;
     this.meter = REEL.startMeter;
     this.zoneCenter = 0.5;
+    const chance = this.gear().chest ?? 0, half = this.zoneWidth / 2; // the roll is skipped at 0, so seeded tests stay the same
+    this.chest = chance > 0 && this.rng() < chance ? { at: 0.5 + (this.rng() < 0.5 ? -1 : 1) * Math.min(0.4, half + 0.13), got: 0 } : null;
     this.phase = 'reeling';
     return true;
   }
@@ -178,6 +185,7 @@ export class FishingSession {
 
     const inZone = Math.abs(this.needle - this.zoneCenter) <= half;
     if (!inZone) this.slipped += dt;
+    if (this.chest && Math.abs(this.needle - this.chest.at) <= REEL.chestReach) this.chest.got = Math.min(1, this.chest.got + dt / REEL.chestSec);
     this.meter += (inZone ? this.fillRate : -this.fillRate * REEL.drainRatio) * dt;
 
     if (this.meter >= 1) {

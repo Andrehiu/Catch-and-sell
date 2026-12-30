@@ -1,13 +1,28 @@
 # Roadmap
 
 ## Current state (2026-12-30)
-- **Live:** v1.0, the full game (commit df940ae), shipped on the owner's "ship". Check with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ df940ae`.
-- **Roll back to:** 4675e2f (v0.1.1). v1.0 progress survives it through the second copy of the save.
-- **Built, not live (next release):** you fish from the boat you own, six pictures; and a fix for a first tap that could be ignored just after a card closed. On `claude/great-hamilton-eh0tbb`.
+- **Live:** v1.0 plus six boats on the fishing screen and the lost-tap fix (commit 00a2b42).
+- **Roll back to:** df940ae (v1.0 as first shipped).
+- **Built, not live:** v1.1, brief below, on `claude/great-hamilton-eh0tbb`.
+- **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
+
+## v1.1: look into the water
+- **Goal:** every cast is a choice, and there is something to hunt after the story ends.
+- **Why:** in v1.0 a cast was a blind wait, and the game was over after the sixth legend.
+- **Done looks like:** three shadows you can cast at; golden fish, treasure chests, rain, a lucky shadow after three perfect catches, one fish a day at double price; a bot still finishes in 2 to 5 hours.
+- **Out of scope:** new waters, new packages, online features.
+- **Risks:** choosing makes the game easier (boats 2 to 5 cost about 25 to 45% more to match); the save gains four fields (kept through a rollback to v1.0).
+
+Choices made for the owner (option not taken):
+1. Shadows show the true fish shape, so knowing your fish pays off (hide them until the bite).
+2. The Cast button picks any shadow; tapping one is better (make both equal).
+3. Boat prices went up to keep the length; boats already owned stay owned (let the game get shorter).
+4. Treasures are decorations only (give them bonuses).
+5. Golden fish start after 25 catches, about 1 shadow in 60 (from the start, which could buy the first boat by luck).
 
 ## v1.0: the full game
 Brief (the owner gave free rein on design, 2026-12-30):

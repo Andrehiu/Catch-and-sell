@@ -21,3 +21,7 @@ export function untilChange(clock: number): number {
   const t = clock % CYCLE;
   return t < DAY_SEC ? DAY_SEC - t : CYCLE - t;
 }
+
+/** A 90-second shower every 7 minutes of play, the first after 5. */
+const RAIN_EVERY = 420, RAIN_SEC = 90;
+export const isRaining = (clock: number): boolean => clock % RAIN_EVERY >= 300 && clock % RAIN_EVERY < 300 + RAIN_SEC;

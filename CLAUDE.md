@@ -35,6 +35,7 @@ npm run live     # is the live page up, and is it this commit? (after a docs-onl
 6. Tell the owner the choices you made for them, at most 10, biggest impact first, each with the option you didn't take.
 
 ## Ship
+- **Owner's go-ahead (2026-12-30), this repo only:** ship anything without asking for "ship". Everything else below still holds, and so do the stops in `docs/security.md`.
 - **Auto-ship:** bug fixes and polish, once `npm run qa` and CI are green. Report it afterwards.
 - **Needs the owner's "ship":** features, gameplay, balance, direction, and anything touching saved data, privacy, security, build or deploy files. Unsure = this one.
 - **Fresh eyes:** before asking for "ship" on a feature, a fresh session or subagent that hasn't seen the plan uses the changed part as a first-time user on a phone-size screen, and lists what is broken, confusing or ugly. Fix or report each point. If it also needs the checker, one session does both.

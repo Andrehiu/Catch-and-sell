@@ -59,6 +59,14 @@ export interface GameState {
   lastSeen: number;
   /** One-time tips already shown. */
   tips: string[];
+  /** Added in v1.1. Species id → golden ones caught. */
+  golds: Record<string, number>;
+  /** Added in v1.1. Treasures found (src/data/treasures.ts). */
+  treasures: string[];
+  /** Added in v1.1. Perfect catches towards the next lucky shadow (0..3). */
+  luck: number;
+  /** Added in v1.1. The fish that sells for double today. */
+  special: { date: string; speciesId: string } | null;
 }
 
 export function localDateKey(d: Date): string {
@@ -91,5 +99,9 @@ export function createDefaultState(now: Date = new Date()): GameState {
     clock: 0,
     lastSeen: 0,
     tips: [],
+    golds: {},
+    treasures: [],
+    luck: 0,
+    special: null,
   };
 }

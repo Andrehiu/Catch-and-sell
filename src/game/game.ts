@@ -3,12 +3,14 @@ import { getSpecies, legendOf, speciesInRegion } from '../data/fish';
 import { GOALS, type GoalDef } from '../data/goals';
 import { LETTERS, type LetterDef } from '../data/letters';
 import { REGIONS, getRegion, type RegionId } from '../data/regions';
+import { TREASURES, type TreasureDef } from '../data/treasures';
 import { AQUARIUM_BONUS, ROD_ZONE, getUpgrade, type UpgradeId, type UpgradeTier } from '../data/upgrades';
 import type { GameConfig } from './config';
-import { isNight } from './daytime';
-import { priceFor, rollCatch, type CaughtFish } from './fish';
+import { isNight, isRaining } from './daytime';
+import { GOLDEN_CHANCE, priceFor, rollCatch, rollSize, type CaughtFish } from './fish';
 import { metricValue } from './goals';
-import { bitesNow, type RollOptions } from './rarity';
+import { bitesNow, poolFor, type RollOptions } from './rarity';
+import { School, type Shadow } from './school';
 import { pickOne, type Rng } from './rng';
 import { createDefaultState, localDateKey, type FishRequest, type GameState } from './state';
 
@@ -34,6 +36,14 @@ export type GameEvent =
   | { type: 'story'; customer: string };
 
 export const MAX_REQUESTS = 3;
+/** You choose among three shadows, so each one is a little less likely to be rare than a blind cast was. */
+const SHADOW_LUCK = 0.5;
+export const PERFECTS_FOR_LUCK = 3;
+const CHEST_CHANCE = 0.1;
+/** Golden fish start after this many catches, so the first boat is earned and not a lucky find. */
+const GOLDEN_FROM = 25;
+const RAIN_BITE = 0.65;
+export const SPECIAL_FACTOR = 2;
 export const REQUEST_EVERY_SEC = 45;
 /** Sales while away stop counting after this long (the cooler empties well before that). */
 const MAX_AWAY_SEC = 24 * 3600;
@@ -46,6 +56,9 @@ export class Game {
   private events: GameEvent[] = [];
   /** The fish on the open catch card: the shop doesn't sell it while the player decides. */
   private held: CaughtFish | null = null;
+  readonly school: School;
+  /** The shadow the line was cast at. */
+  private target: CaughtFish | null = null;
 
   constructor(
     private readonly config: GameConfig,
@@ -54,6 +67,7 @@ export class Game {
     private readonly rng: Rng = Math.random,
   ) {
     this.state = state ?? createDefaultState(clock());
+    this.school = new School(rng, () => this.rollShadow());
     if (!this.regionOpen(this.state.region)) this.state.region = REGIONS[0].id;
     this.checkProgress();
   }
@@ -102,16 +116,31 @@ export class Game {
 
   get coolerCapacity(): number { return this.value('cooler'); }
   get sellIntervalSec(): number { return this.value('counter') * this.config.sellFactor; }
-  get biteFactor(): number { return this.value('bait'); }
+  get biteFactor(): number { return this.value('bait') * (this.raining ? RAIN_BITE : 1); }
+  /** Chests turn up once the player knows how to reel. */
+  get chestChance(): number { return this.state.stats.caught >= 5 ? CHEST_CHANCE : 0; }
   get zoneFactor(): number { return ROD_ZONE[this.tier('rod')]; }
   get aquariumBonus(): number { return Object.keys(this.state.aquarium).length * AQUARIUM_BONUS; }
   get priceFactor(): number { return this.value('sign') * (1 + this.aquariumBonus); }
 
   price(fish: CaughtFish): number {
-    return priceFor(fish, this.priceFactor);
+    return priceFor(fish, this.priceFactor * (fish.speciesId === this.special ? SPECIAL_FACTOR : 1));
+  }
+
+  /** The fish that sells for double today; changes with the date. From the second water on. */
+  get special(): string | null {
+    const s = this.state;
+    if (this.tier('boat') < 1) return null;
+    const date = localDateKey(this.clock());
+    if (s.special?.date !== date) {
+      const pool = REGIONS.slice(0, this.tier('boat') + 1).slice(-2).flatMap((r) => speciesInRegion(r.id)).filter((f) => f.rarity === 'common' || f.rarity === 'uncommon');
+      s.special = { date, speciesId: pool[[...date].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % pool.length].id };
+    }
+    return s.special.speciesId;
   }
 
   // ---- regions and time ----
+  get raining(): boolean { return !getRegion(this.state.region).dark && isRaining(this.state.clock); }
   regionOpen(region: RegionId): boolean {
     return REGIONS.findIndex((r) => r.id === region) <= this.tier('boat');
   }
@@ -144,7 +173,38 @@ export class Game {
     return { luck: this.value('rod'), night: this.night, legendChance: this.legendChance(this.state.region) };
   }
 
+  /** Cast at a shadow: that fish bites. Without one, whatever comes along. */
+  aim(s: Shadow | null): void {
+    this.target = s?.fish ?? null;
+    if (s) this.school.remove(s);
+  }
+
+  /** Shadows swim on while the player chooses. */
+  tickSchool(dt: number): void {
+    this.school.tick(dt, `${this.state.region} ${this.night}`, this.raining ? 2 : 1);
+  }
+
+  private rollShadow(): CaughtFish {
+    const s = this.state, opts = this.rollOptions();
+    if (s.luck >= PERFECTS_FOR_LUCK) {
+      const good = poolFor(s.region, this.night).filter((f) => f.rarity === 'rare' || f.rarity === 'epic');
+      if (good.length) {
+        s.luck = 0;
+        const sp = good.length > 1 && this.rng() < 0.3 ? good[good.length - 1] : good[0];
+        return { speciesId: sp.id, sizeCm: rollSize(this.rng, sp.avgSizeCm) };
+      }
+    }
+    const fish = rollCatch(this.rng, s.region, { ...opts, luck: (opts.luck ?? 1) * SHADOW_LUCK });
+    if (getSpecies(fish.speciesId)!.rarity !== 'legendary' && s.stats.caught >= GOLDEN_FROM && this.rng() < GOLDEN_CHANCE) fish.golden = true;
+    return fish;
+  }
+
   rollFish(rng: Rng = this.rng): CaughtFish {
+    if (this.target) {
+      const fish = this.target;
+      this.target = null;
+      return fish;
+    }
     return rollCatch(rng, this.state.region, this.rollOptions());
   }
 
@@ -177,7 +237,8 @@ export class Game {
     const prev = s.dex[fish.speciesId];
     s.dex[fish.speciesId] = { count: (prev?.count ?? 0) + 1, bestSizeCm: Math.max(prev?.bestSizeCm ?? 0, fish.sizeCm) };
     s.stats.caught++;
-    if (fish.perfect) s.stats.perfect++;
+    if (fish.perfect) { s.stats.perfect++; s.luck = Math.min(PERFECTS_FOR_LUCK, s.luck + 1); }
+    if (fish.golden) s.golds[fish.speciesId] = (s.golds[fish.speciesId] ?? 0) + 1;
     if (isNight(s.clock) || getRegion(sp.region).dark) s.stats.nightCaught++;
     if (sp.rarity === 'rare' || sp.rarity === 'epic' || sp.rarity === 'legendary') s.stats.rareCaught++;
     if (pityBefore && sp.rarity !== 'legendary') s.legendPity[sp.region] = (s.legendPity[sp.region] ?? 0) + 1;
@@ -204,6 +265,21 @@ export class Game {
     this.held = null;
     this.emit();
     return true;
+  }
+
+  /** Open a chest: a treasure not found before, or coins once all are found. */
+  openChest(): { treasure?: TreasureDef; coins?: number } {
+    const s = this.state, left = TREASURES.filter((t) => !s.treasures.includes(t.id));
+    if (left.length) {
+      const treasure = pickOne(this.rng, left);
+      s.treasures.push(treasure.id);
+      this.emit();
+      return { treasure };
+    }
+    const coins = Math.round(300 * getRegion(s.region).priceMult);
+    this.earn(coins);
+    this.emit();
+    return { coins };
   }
 
   // ---- shop ----
