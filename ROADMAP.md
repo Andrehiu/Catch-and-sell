@@ -1,11 +1,10 @@
 # Roadmap
 
 ## Current state (2026-12-30)
-- **Live:** v1.0 plus six boats on the fishing screen and the lost-tap fix (commit 00a2b42).
-- **Roll back to:** df940ae (v1.0 as first shipped).
-- **Built, not live:** v1.1, brief below, on `claude/great-hamilton-eh0tbb`.
+- **Live:** v1.1 (commit 659979f).
+- **Roll back to:** 00a2b42 (v1.0 plus boats). v1.1 progress survives it, except that golden fish still in the cooler sell as ordinary ones.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
-- **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
+- **Next:** the owner's playtest notes; an impatient mode for the bot; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
@@ -54,6 +53,7 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
 - **A test that fails once is a bug report:** CI passed on the branch and failed on `main` for the same commit. It was a real lost tap, not a flaky test.
 - **Check CI on `main` after a release too:** the deploy went green while that run failed.
+- **Time limits in tests count game time:** a 4 s wall-clock limit passed here and failed on `main`, where frames are slower. The game was fine.
 - **Short timers need a real clock:** locks counted in game time ran several times too long on slow frames.
 - **`workers: 1` cost 4 minutes per run:** two workers and no 60 s hangs brought it to 40 s.
 - v2.7: `build.mjs --stamp` overwrote this game's `version.json`; a build id from `GITHUB_SHA` breaks rollback.

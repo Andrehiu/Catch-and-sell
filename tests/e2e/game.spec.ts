@@ -396,6 +396,7 @@ test('shadows can be seen in the dark, and the lucky one stands out', async ({ p
 });
 
 test('there are always shadows to choose from, catch after catch', async ({ page }) => {
+  test.setTimeout(90_000);
   await closeAll(page);
   for (let i = 0; i < 5; i++) {
     await catchOne(page);
@@ -403,6 +404,9 @@ test('there are always shadows to choose from, catch after catch', async ({ page
     await page.mouse.click(AGAIN.x, AGAIN.y);
     await page.waitForFunction(() => !(window as any).__debug.hint().cardVisible);
     await closeAll(page);
-    await page.waitForFunction(() => (window as any).__debug.hint().shadows.length >= 2, null, { timeout: 4000 });
+    // within 3.5 s of game time; a slow test machine runs that slower than the clock on the wall
+    const from = (await state(page)).clock;
+    await page.waitForFunction((t) => { const d = (window as any).__debug; return d.hint().shadows.length >= 2 || d.state().clock > t + 3.5; }, from, { timeout: 30_000 });
+    expect((await hint(page)).shadows.length).toBeGreaterThanOrEqual(2);
   }
 });
