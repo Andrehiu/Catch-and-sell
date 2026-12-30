@@ -1,9 +1,10 @@
 # Roadmap
 
-## Current state (2026-12-30)
-- **Live:** v1.2 (commit 3516727).
+## Current state (2026-12-31)
+- **Live:** v1.2 plus faster rain (commit cbaaaa5).
 - **Roll back to:** 1225ea6 (v1.1). v1.2 progress survives it, but v1.1 may sell a fish that was set aside for a wish.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
+- **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card.
 - **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
@@ -66,6 +67,7 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
 - **A test that fails once is a bug report:** CI passed on the branch and failed on `main` for the same commit. It was a real lost tap, not a flaky test.
 - **Check CI on `main` after a release too:** the deploy went green while that run failed.
+- **See-through layers are the cost:** one grey sheet over the sea took a tenth of the frame rate; tinting the picture under it is free.
 - **Time limits in tests count game time:** a 4 s wall-clock limit passed here and failed on `main`, where frames are slower. The game was fine.
 - **Short timers need a real clock:** locks counted in game time ran several times too long on slow frames.
 - **`workers: 1` cost 4 minutes per run:** two workers and no 60 s hangs brought it to 40 s.
