@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Current state (2026-12-30)
-- **Live:** v1.1 (commit 659979f).
+- **Live:** v1.1 (commit 1225ea6).
 - **Roll back to:** 00a2b42 (v1.0 plus boats). v1.1 progress survives it, except that golden fish still in the cooler sell as ordinary ones.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Next:** the owner's playtest notes; an impatient mode for the bot; then pacing and reel feel from what a person says, not the bot.
