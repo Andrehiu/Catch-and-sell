@@ -1,179 +1,296 @@
 import Phaser from 'phaser';
-import { THEME } from '../art/manifest';
-import { getSpecies } from '../data/fish';
+import { THEME, art, setArt } from '../art/manifest';
+import { Audio } from '../audio/audio';
+import { LETTERS } from '../data/letters';
+import type { UpgradeId } from '../data/upgrades';
 import { isDebug, makeConfig } from '../game/config';
-import { rollCatch } from '../game/fish';
+import { isNight } from '../game/daytime';
 import { FishingSession } from '../game/fishing';
-import { Game } from '../game/game';
+import { Game, type Sale } from '../game/game';
 import { mulberry32, type Rng } from '../game/rng';
 import { loadState, saveState } from '../game/save';
-import type { Sale } from '../game/game';
-import { COOLER_CAPACITY } from '../game/state';
+import { createDefaultState } from '../game/state';
+import type { App, TabId, View } from '../ui/app';
+import { Button, DPR, H, TAB_H, TAB_Y, W, blocker, fit, fmt, onTap, panel, text, title } from '../ui/kit';
+import { Modals } from '../ui/modals';
+import { AquariumView } from '../views/AquariumView';
 import { FishView } from '../views/FishView';
-import { FishdexView } from '../views/FishdexView';
+import { HarbourView } from '../views/HarbourView';
+import { LogbookView } from '../views/LogbookView';
 import { ShopView } from '../views/ShopView';
-import { UpgradesView } from '../views/UpgradesView';
-import { H, HEADER_H, TAB_H, W, Button, drawPanel, text } from '../ui/kit';
+import { showAway, showLetter, showSettings, showStory } from '../views/cards';
 
-const TABS = ['Fish', 'Shop', 'Upgrades', 'Fishdex'] as const;
+declare const __BUILD_ID__: string;
 
-declare global {
-  interface Window {
-    __debug?: {
-      forceBite(): boolean;
-      forceCatch(): boolean;
-      state(): unknown;
-      phase(): string;
-      saleInFlight(): number;
-      tab(): string;
-      hint(): { status: string; label: string; castEnabled: boolean; cardVisible: boolean; cardName: string };
-      reel(): { needle: number; meter: number; velocity: number; grace: boolean };
-      dismissCard(): void;
-      toast(): { visible: boolean; text: string };
-      pauseShop(paused: boolean): void;
+const TABS: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
+  { id: 'fish', label: 'Fish', icon: 'ui.ic_fish' }, { id: 'shop', label: 'Shop', icon: 'ui.ic_shop' }, { id: 'harbour', label: 'Harbour', icon: 'ui.ic_upgrades' },
+  { id: 'aquarium', label: 'Aquarium', icon: 'ui.ic_aquarium' }, { id: 'logbook', label: 'Logbook', icon: 'ui.ic_logbook' },
+];
+const UPGRADE_IDS: UpgradeId[] = ['boat', 'rod', 'bait', 'cooler', 'counter', 'sign'];
+/** Away longer than this gets a "Welcome back" card instead of a toast. */
+const AWAY_CARD_SEC = 60;
+/** Below the page titles, sub-tabs and the travel button. */
+const TOAST_Y = 120;
+
+export class GameScene extends Phaser.Scene {
+  private core!: Game;
+  private modals!: Modals;
+  private readonly audio = new Audio();
+  private views!: { fish: FishView; shop: ShopView; harbour: HarbourView; aquarium: AquariumView; logbook: LogbookView };
+  private tab: TabId = 'fish';
+  private tabParts = new Map<TabId, { bg: Phaser.GameObjects.Graphics; dot: Phaser.GameObjects.Arc }>();
+  private coinText!: Phaser.GameObjects.Text;
+  private coolerText!: Phaser.GameObjects.Text;
+  private coinShown = 0;
+  private toastBox!: Phaser.GameObjects.Container;
+  private toastText!: Phaser.GameObjects.Text;
+  private toastIcon!: Phaser.GameObjects.Image;
+  private toasts: Array<[string, string]> = [];
+  private toastLeft = 0;
+  private shopPaused = false;
+  private lastPop = '';
+  private dirty = false;
+  private wasNight = false;
+  private storage: Storage | null = null;
+
+  constructor() { super('Game'); }
+
+  create(): void {
+    this.cameras.main.setZoom(DPR).centerOn(W / 2, H / 2).setBackgroundColor(THEME.hex.paperDeep);
+    const params = new URLSearchParams(location.search), debug = isDebug(location.search), config = makeConfig(debug);
+    try { this.storage = window.localStorage; } catch { this.storage = null; }
+    const seed = debug && params.has('seed') ? Number(params.get('seed')) : NaN;
+    const rng: Rng = Number.isFinite(seed) ? mulberry32(seed) : Math.random;
+
+    this.core = new Game(config, loadState(this.storage), () => new Date(), rng);
+    const session = new FishingSession(rng, config, () => this.core.rollFish(rng), () => ({ bite: this.core.biteFactor, zone: this.core.zoneFactor }));
+    this.modals = new Modals(this);
+    this.wasNight = isNight(this.core.state.clock);
+
+    const app: App = this.app();
+    this.views = { fish: new FishView(app, session), shop: new ShopView(app), harbour: new HarbourView(app), aquarium: new AquariumView(app), logbook: new LogbookView(app) };
+    this.buildHeader();
+    this.buildTabs();
+    this.buildToast();
+    onTap.fn = () => this.audio.play('tap');
+    this.input.on('pointerdown', () => this.audio.unlock());
+    this.input.on('pointerup', () => this.audio.unlock());
+
+    this.core.onChange(() => { saveState(this.storage, this.core.state); this.dirty = true; });
+    this.applySettings();
+    this.coinShown = this.core.state.coins;
+    this.showTab('fish');
+    this.welcome();
+    this.watchVisibility();
+    if (debug) this.exposeDebug();
+  }
+
+  private app(): App {
+    return { scene: this, core: this.core, modals: this.modals, audio: this.audio, toast: (m, i) => this.toast(m, i), go: (t) => this.showTab(t), calm: () => this.calm() };
+  }
+  private toast(msg: string, icon = 'ui.ic_check'): void { this.toasts.push([msg, icon]); }
+  private calm(): boolean {
+    return (this.core.state.settings.calm as boolean | undefined) ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  private applySettings(): void {
+    const s = this.core.state.settings;
+    this.audio.soundOn = s.sound !== false;
+    this.audio.musicOn = s.music !== false;
+  }
+
+  /** First letter for a new player; what the shop sold for a returning one. */
+  private welcome(): void {
+    const away = this.core.catchUp();
+    if (away.sold > 0) showAway(this.app(), away.sold, away.coins);
+    if (!this.core.state.lettersRead.includes('start')) showLetter(this.app(), LETTERS[0]);
+  }
+
+  private watchVisibility(): void {
+    const leave = () => { this.core.state.lastSeen = Date.now(); saveState(this.storage, this.core.state); this.audio.pause(true); };
+    const onChange = () => {
+      if (document.hidden) { leave(); return; }
+      this.audio.pause(false);
+      const away = this.core.catchUp();
+      if (!away.sold) return;
+      if (away.seconds >= AWAY_CARD_SEC) showAway(this.app(), away.sold, away.coins);
+      else this.toast(`Sold ${away.sold} fish for ${fmt(away.coins)}`, 'ui.coin');
+    };
+    document.addEventListener('visibilitychange', onChange);
+    window.addEventListener('pagehide', leave);
+  }
+
+  private reset(): void {
+    const settings = this.core.state.settings;
+    saveState(this.storage, { ...createDefaultState(), settings });
+    this.storage = null; // or the save on leaving would bring the old game back
+    location.reload();
+  }
+
+  private buildHeader(): void {
+    const box = this.add.container(0, 0).setDepth(20);
+    box.add(panel(this, 14, 10, 150, 42, THEME.hex.paper, 15, 0.96));
+    box.add(art(this, 'ui.coin', 36, 31, 28));
+    this.coinText = title(this, 56, 31, '0', 20).setOrigin(0, 0.5);
+    box.add(this.coinText);
+    box.add(panel(this, 172, 10, 146, 42, THEME.hex.paper, 15, 0.96));
+    this.coolerText = text(this, 245, 31, '', 15);
+    box.add(this.coolerText);
+    box.add(new Button(this, 350, 31, 52, 44, '', () => { if (!this.modals.open) showSettings(this.app(), () => this.reset(), __BUILD_ID__); }, { look: 'plain', icon: 'ui.ic_gear' }).root);
+  }
+
+  private buildTabs(): void {
+    const box = this.add.container(0, 0).setDepth(20);
+    box.add(blocker(this, 0, TAB_Y, W, TAB_H));
+    box.add(this.add.graphics().fillStyle(THEME.hex.ink, 0.08).fillRect(0, TAB_Y - 3, W, 3).fillStyle(THEME.hex.paper, 1).fillRect(0, TAB_Y, W, TAB_H));
+    const w = W / TABS.length;
+    TABS.forEach((t, i) => {
+      const x = w * i + w / 2, bg = this.add.graphics(), dot = this.add.circle(x + 18, TAB_Y + 14, 5.5, THEME.hex.accent).setStrokeStyle(2, 0xffffff).setVisible(false);
+      bg.fillStyle(THEME.hex.slot, 1).fillRoundedRect(x - w / 2 + 4, TAB_Y + 7, w - 8, TAB_H - 16, 16);
+      const hit = blocker(this, x - w / 2, TAB_Y, w, TAB_H).on('pointerdown', () => { if (this.tab !== t.id) this.audio.play('tap'); this.showTab(t.id); });
+      box.add([bg, art(this, t.icon, x, TAB_Y + 29, 28), fit(text(this, x, TAB_Y + 55, t.label, 13), w - 10), dot, hit]);
+      this.tabParts.set(t.id, { bg, dot });
+    });
+  }
+
+  private buildToast(): void {
+    this.toastIcon = art(this, 'ui.coin', 28, 22, 28);
+    this.toastText = text(this, 50, 22, '', 15).setOrigin(0, 0.5);
+    this.toastBox = this.add.container(20, 60, [panel(this, 0, 0, 350, 44, 0xfffdf7, 15), this.toastIcon, this.toastText]).setDepth(60).setVisible(false);
+  }
+
+  private showTab(id: TabId): void {
+    if (id !== this.tab) (this.views[this.tab] as View).onLeave?.();
+    this.tab = id;
+    for (const t of TABS) {
+      this.views[t.id].root.setVisible(t.id === id);
+      this.tabParts.get(t.id)!.bg.setVisible(t.id === id);
+    }
+    this.refresh();
+  }
+
+  private refresh(): void {
+    this.dirty = false;
+    this.applySettings();
+    const { core } = this, n = core.coolerCount;
+    this.coolerText.setText(`Cooler ${n}/${core.coolerCapacity}`).setColor(core.coolerFull ? THEME.accent : THEME.ink);
+    this.tabParts.get('harbour')!.dot.setVisible(UPGRADE_IDS.some((id) => core.canBuy(id)));
+    this.tabParts.get('logbook')!.dot.setVisible(core.unreadLetters > 0);
+    this.views[this.tab].refresh();
+  }
+
+  update(_t: number, delta: number): void {
+    const dt = Math.min(delta / 1000, 0.25); // a pause in the background is handled by catchUp()
+    this.audio.night = this.core.night;
+    this.audio.update();
+    this.views.fish.update(dt);
+    if (this.tab !== 'fish') (this.views[this.tab] as View).update?.(dt);
+    this.core.tick(dt);
+    if (!this.shopPaused) for (const sale of this.core.tickShop(dt)) this.onSale(sale);
+    this.announce();
+    if (this.dirty) this.refresh();
+    this.easeCoins(dt);
+    this.runToasts(dt);
+  }
+
+  private onSale(sale: Sale): void {
+    this.audio.play('coin');
+    if (this.tab === 'shop') this.views.shop.playSale(sale);
+    if (sale.finished) this.toast(`Request filled: +${fmt(sale.finished.bonus)} bonus`, 'ui.heart');
+    else if (this.tab !== 'shop') this.popCoins(sale.price);
+  }
+
+  /** "+42" next to the purse when the shop sells while you are elsewhere. */
+  private popCoins(n: number): void {
+    const t = title(this, 156, 31, `+${fmt(n)}`, 16, THEME.good).setOrigin(1, 0.5).setDepth(21);
+    this.lastPop = t.text;
+    this.tweens.add({ targets: t, alpha: { from: 1, to: 0 }, y: this.calm() ? 31 : 20, delay: 700, duration: 600, onComplete: () => t.destroy() });
+  }
+
+  /** Tell the player what just happened. Cards wait until no fish is on the line and no catch is open. */
+  private announce(): void {
+    const night = isNight(this.core.state.clock);
+    if (night !== this.wasNight) {
+      this.wasNight = night;
+      if (this.core.firstTime(night ? 'night' : 'morning')) this.toast(night ? 'Night falls. Different fish are biting' : 'Morning! The day fish are back', night ? 'ui.ic_moon' : 'ui.ic_sun');
+    }
+    const s = this.views.fish.session, hint = this.views.fish.hint;
+    if (this.tab === 'fish' && (!s.canCast || hint.cardVisible)) return;
+    for (const e of this.core.takeEvents()) {
+      if (e.type === 'goal') { this.audio.play('goal'); this.toast(`${e.goal.title}: +${fmt(e.goal.reward)}`, 'ui.trophy'); }
+      else if (e.type === 'letter') showLetter(this.app(), e.letter);
+      else if (e.type === 'story') showStory(this.app(), e.customer);
+      else if (e.type === 'request' && this.core.firstTime('request')) this.toast('A customer has a request. See the shop', 'ui.ic_shop');
+    }
+  }
+
+  private easeCoins(dt: number): void {
+    const target = this.core.state.coins;
+    if (this.coinShown !== target) {
+      const step = Math.max(1, Math.ceil(Math.abs(target - this.coinShown) * Math.min(1, dt * 8)));
+      this.coinShown = target > this.coinShown ? Math.min(target, this.coinShown + step) : Math.max(target, this.coinShown - step);
+    }
+    const s = fmt(this.coinShown);
+    if (this.coinText.text !== s) fit(this.coinText.setText(s), 100);
+  }
+
+  private runToasts(dt: number): void {
+    if (this.toastLeft > 0) {
+      this.toastLeft -= dt;
+      if (this.toastLeft <= 0) this.toastBox.setVisible(false);
+      return;
+    }
+    if (this.modals.open) return;
+    const next = this.toasts.shift();
+    if (!next) return;
+    fit(this.toastText.setText(next[0]), 288);
+    setArt(this.toastIcon, next[1], next[1].startsWith('fish') ? 40 : 26);
+    this.toastBox.setVisible(true).setAlpha(0).setY(TOAST_Y - 12);
+    this.tweens.add({ targets: this.toastBox, alpha: 1, y: TOAST_Y, duration: 180, ease: 'Cubic.easeOut' });
+    this.toastLeft = this.toasts.length > 2 ? 1.4 : 2.4;
+  }
+
+  /** Hooks for the end-to-end tests; only with ?debug=1. */
+  private exposeDebug(): void {
+    const { core, views, modals } = this;
+    window.__debug = {
+      state: () => JSON.parse(JSON.stringify(core.state)),
+      give: (patch) => { Object.assign(core.state, patch); core.setSetting('debug', true); },
+      phase: () => views.fish.session.phase,
+      forceBite: () => views.fish.session.forceBite(),
+      forceCatch: () => views.fish.forceCatch(),
+      hint: () => views.fish.hint,
+      tab: () => this.tab,
+      modal: () => modals.open,
+      closeModal: () => modals.close(),
+      toast: () => ({ visible: this.toastBox.visible, text: this.toastText.text }),
+      lastPop: () => this.lastPop,
+      saleInFlight: () => views.shop.inFlight,
+      pauseShop: (p) => { this.shopPaused = p; },
+      upgradeButton: (id) => views.harbour.buttonAt(id),
+      logbook: (p) => views.logbook.open(p as 'Fish'),
     };
   }
 }
 
-export class GameScene extends Phaser.Scene {
-  private core!: Game;
-  private fishView!: FishView;
-  private shopView!: ShopView;
-  private dexView!: FishdexView;
-  private views: Phaser.GameObjects.Container[] = [];
-  private tabButtons: Button[] = [];
-  private tab = 0;
-  private shopPaused = false;
-  private coinText!: Phaser.GameObjects.Text;
-  private coolerText!: Phaser.GameObjects.Text;
-  private toast!: Phaser.GameObjects.Container;
-  private toastText!: Phaser.GameObjects.Text;
-  private toastLeft = 0;
-  /** Coins shown in the header; eases toward the real total. */
-  private coinShown = 0;
-
-  constructor() {
-    super('Game');
-  }
-
-  create(): void {
-    const params = new URLSearchParams(location.search);
-    const debug = isDebug(location.search);
-    const config = makeConfig(debug);
-    let storage: Storage | null = null;
-    try {
-      storage = window.localStorage;
-    } catch {
-      storage = null;
-    }
-    const seed = debug ? Number(params.get('seed')) : NaN;
-    const rng: Rng = Number.isFinite(seed) ? mulberry32(seed) : Math.random;
-
-    this.core = new Game(config, loadState(storage));
-    const session = new FishingSession(rng, config, () => rollCatch(rng, this.core.state.region));
-
-    this.fishView = new FishView(this, this.core, session);
-    this.shopView = new ShopView(this, this.core, config.sellIntervalSec);
-    this.dexView = new FishdexView(this, this.core);
-    const upgrades = new UpgradesView(this);
-    this.views = [this.fishView.root, this.shopView.root, upgrades.root, this.dexView.root];
-
-    this.buildHeader();
-    this.buildTabs();
-    this.showTab(0);
-
-    this.core.onChange(() => {
-      saveState(storage, this.core.state);
-      this.refreshAll();
-    });
-    this.coinShown = this.core.state.coins;
-    this.coinText.setText(String(this.coinShown));
-    this.refreshAll();
-
-    if (debug) {
-      window.__debug = {
-        forceBite: () => this.fishView.forceBite(),
-        forceCatch: () => this.fishView.forceCatch(),
-        state: () => JSON.parse(JSON.stringify(this.core.state)),
-        phase: () => this.fishView.session.phase,
-        saleInFlight: () => this.shopView.inFlight,
-        tab: () => TABS[this.tab],
-        hint: () => this.fishView.hint,
-        reel: () => this.fishView.reel,
-        dismissCard: () => this.fishView.dismissResult(),
-        toast: () => ({ visible: this.toast.visible, text: this.toastText.text }),
-        pauseShop: (p) => { this.shopPaused = p; },
-      };
-    }
-  }
-
-  private buildHeader(): void {
-    const g = this.add.graphics();
-    drawPanel(g, -4, -6, W + 8, HEADER_H + 6);
-    this.add.image(24, HEADER_H / 2, 'ui.coin').setScale(3);
-    this.coinText = text(this, 44, HEADER_H / 2, '0', 22).setOrigin(0, 0.5);
-    this.coinText.setOrigin(0, 0.5);
-    this.coolerText = text(this, W - 14, HEADER_H / 2, '', 17).setOrigin(1, 0.5);
-
-    // Sale toast just under the coin counter (shown when a sale happens off the Shop tab)
-    const tg = this.add.graphics();
-    drawPanel(tg, 0, 0, 250, 30);
-    this.toastText = text(this, 125, 15, '', 14);
-    this.toast = this.add.container(10, HEADER_H + 6, [tg, this.toastText]).setVisible(false).setDepth(50);
-  }
-
-  private showSaleToast(sale: Sale): void {
-    const name = getSpecies(sale.fish.speciesId)?.name ?? 'Fish';
-    this.toastText.setText(`+${sale.price} · ${name} sold`);
-    this.toast.setVisible(true);
-    this.toastLeft = 2.2;
-    this.tweens.add({ targets: this.coinText, scale: 1.35, duration: 120, yoyo: true, ease: 'Quad.easeOut' });
-  }
-
-  private buildTabs(): void {
-    const w = W / TABS.length;
-    TABS.forEach((label, i) => {
-      const b = new Button(this, w * i + w / 2, H - TAB_H / 2 + 2, w - 4, TAB_H - 8, label, { down: () => this.showTab(i) }, 14);
-      this.tabButtons.push(b);
-    });
-  }
-
-  private showTab(i: number): void {
-    this.tab = i;
-    this.views.forEach((v, idx) => v.setVisible(idx === i));
-    this.tabButtons.forEach((b, idx) => b.setSelected(idx === i));
-    this.refreshAll();
-  }
-
-  private refreshAll(): void {
-    const n = this.core.coolerCount;
-    this.coolerText.setText(`Cooler ${n}/${COOLER_CAPACITY}`).setColor(n >= COOLER_CAPACITY ? THEME.accent : THEME.cream);
-    this.shopView.refresh();
-    this.dexView.refresh();
-  }
-
-  update(_time: number, delta: number): void {
-    // Clamp so a long background pause doesn't dump a pile of sales at once.
-    const dt = Math.min(delta / 1000, 0.25);
-    this.fishView.update(dt);
-    this.easeCoins(dt);
-    if (this.toast.visible) {
-      this.toastLeft -= dt;
-      if (this.toastLeft <= 0) this.toast.setVisible(false);
-    }
-    if (this.shopPaused) return;
-    for (const sale of this.core.tickShop(dt)) {
-      this.shopView.playSale(sale);
-      if (this.tab !== 1) this.showSaleToast(sale);
-    }
-  }
-
-  /** Count the header coin number up (or down) toward the real total. */
-  private easeCoins(dt: number): void {
-    const target = this.core.state.coins;
-    if (this.coinShown === target) return;
-    const step = Math.max(1, Math.ceil(Math.abs(target - this.coinShown) * Math.min(1, dt * 8)));
-    this.coinShown = target > this.coinShown ? Math.min(target, this.coinShown + step) : Math.max(target, this.coinShown - step);
-    this.coinText.setText(String(this.coinShown));
+declare global {
+  interface Window {
+    __debug?: {
+      state(): unknown;
+      give(patch: Record<string, unknown>): void;
+      phase(): string;
+      forceBite(): boolean;
+      forceCatch(): boolean;
+      hint(): FishView['hint'];
+      tab(): string;
+      modal(): string | null;
+      closeModal(): void;
+      toast(): { visible: boolean; text: string };
+      lastPop(): string;
+      saleInFlight(): number;
+      pauseShop(paused: boolean): void;
+      upgradeButton(id: UpgradeId): { x: number; y: number; enabled: boolean } | null;
+      logbook(page: string): void;
+    };
   }
 }

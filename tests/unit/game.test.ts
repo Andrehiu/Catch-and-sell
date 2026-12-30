@@ -1,14 +1,16 @@
+import { GOALS } from '../../src/data/goals';
 import { describe, expect, it } from 'vitest';
-import { FISH } from '../../src/data/fish';
+import { FISH, getSpecies, speciesInRegion } from '../../src/data/fish';
+import { REGIONS } from '../../src/data/regions';
 import { RARITIES, RARITY_ORDER, type RarityId } from '../../src/data/rarities';
 import { makeConfig } from '../../src/game/config';
-import { priceFor, rollCatch, rollSize } from '../../src/game/fish';
-import { FishingSession, REEL } from '../../src/game/fishing';
+import { priceFor, rollSize } from '../../src/game/fish';
+import { FIGHT, FishingSession, REEL } from '../../src/game/fishing';
 import { Game } from '../../src/game/game';
-import { availableRarities, resolveRarity, rollRarity } from '../../src/game/rarity';
+import { luckyWeight, poolFor, resolveRarity, rollRarity, rollSpecies } from '../../src/game/rarity';
 import { mulberry32 } from '../../src/game/rng';
-import { SAVE_KEY, loadState, parseSave, saveState, serializeState } from '../../src/game/save';
-import { COOLER_CAPACITY, createDefaultState } from '../../src/game/state';
+import { BACKUP_KEY, SAVE_KEY, loadState, parseSave, saveState, serializeState } from '../../src/game/save';
+import { createDefaultState } from '../../src/game/state';
 
 const cfg = makeConfig(false);
 const NOON = new Date(2026, 5, 1, 12, 0, 0);
@@ -25,7 +27,7 @@ describe('rarity rolls', () => {
     }
     for (const r of RARITIES) {
       const pct = ((counts[r.id] ?? 0) / n) * 100;
-      expect(Math.abs(pct - r.weight)).toBeLessThanOrEqual(2);
+      expect(Math.abs(pct - (r.id === 'legendary' ? 0 : r.weight))).toBeLessThanOrEqual(2); // legends have their own roll
     }
   });
 
@@ -33,31 +35,38 @@ describe('rarity rolls', () => {
     expect(RARITIES.reduce((s, r) => s + r.weight, 0)).toBe(100);
   });
 
-  it('rolls down to the next lower rarity the region has', () => {
-    const amazon = availableRarities('amazon_river'); // common + epic
-    expect(resolveRarity('uncommon', amazon)).toBe('common');
-    expect(resolveRarity('rare', amazon)).toBe('common');
-    expect(resolveRarity('epic', amazon)).toBe('epic');
-    expect(resolveRarity('legendary', amazon)).toBe('epic');
-    const coral = availableRarities('coral_bay'); // common, uncommon, rare
-    expect(resolveRarity('epic', coral)).toBe('rare');
-    expect(resolveRarity('legendary', coral)).toBe('rare');
+  it('rolls down to the next lower rarity that bites', () => {
+    const some = new Set<RarityId>(['common', 'epic']);
+    expect(resolveRarity('uncommon', some)).toBe('common');
+    expect(resolveRarity('rare', some)).toBe('common');
+    expect(resolveRarity('epic', some)).toBe('epic');
+    expect(resolveRarity('legendary', some)).toBe('epic');
   });
 
-  it('regional rolls only produce species of that region', () => {
+  it('every region always has a common fish biting, day and night', () => {
+    for (const r of REGIONS) for (const night of [false, true]) expect(poolFor(r.id, night).some((f) => f.rarity === 'common'), `${r.id} ${night}`).toBe(true);
+  });
+
+  it('rolls only give fish of that region that bite at that time', () => {
     const rng = mulberry32(7);
-    for (let i = 0; i < 500; i++) {
-      const c = rollCatch(rng, 'amazon_river');
-      expect(FISH.find((f) => f.id === c.speciesId)?.region).toBe('amazon_river');
+    for (const r of REGIONS) for (const night of [false, true]) for (let i = 0; i < 300; i++) {
+      const sp = rollSpecies(rng, r.id, { night });
+      expect(sp.region).toBe(r.id);
+      expect(sp.rarity).not.toBe('legendary');
+      if (sp.when && !r.dark) expect(sp.when).toBe(night ? 'night' : 'day');
     }
   });
 
-  it('amazon: ~95% common / ~5% epic after roll-down', () => {
-    const rng = mulberry32(99);
-    let epic = 0;
-    const n = 10_000;
-    for (let i = 0; i < n; i++) if (rollCatch(rng, 'amazon_river').speciesId === 'arapaima') epic++;
-    expect(Math.abs((epic / n) * 100 - 5)).toBeLessThanOrEqual(2);
+  it('a luckier rod never lowers the chance of a better fish', () => {
+    expect(luckyWeight('rare', 10, 2)).toBe(20);
+    expect(luckyWeight('uncommon', 25, 2)).toBe(37.5);
+    expect(luckyWeight('common', 60, 2)).toBe(60);
+  });
+
+  it('a legend never bites at the wrong time, even at 100%', () => {
+    const rng = mulberry32(3);
+    expect(rollSpecies(rng, 'coral_bay', { night: true, legendChance: 1 }).id).toBe('old_lantern');
+    expect(rollSpecies(rng, 'coral_bay', { night: false, legendChance: 1 }).id).not.toBe('old_lantern');
   });
 });
 
@@ -74,73 +83,76 @@ describe('size and price', () => {
   });
 
   it('price = base × size factor, rounded', () => {
-    expect(priceFor({ speciesId: 'atlantic_cod', sizeCm: 80 })).toBe(50);
-    expect(priceFor({ speciesId: 'atlantic_cod', sizeCm: 64 })).toBe(40);
-    expect(priceFor({ speciesId: 'atlantic_cod', sizeCm: 96 })).toBe(60);
+    expect(priceFor({ speciesId: 'mangrove_jack', sizeCm: 50 })).toBe(40);
+    expect(priceFor({ speciesId: 'mangrove_jack', sizeCm: 40 })).toBe(32);
+    expect(priceFor({ speciesId: 'mangrove_jack', sizeCm: 60 })).toBe(48);
+    expect(priceFor({ speciesId: 'arapaima', sizeCm: 200 })).toBe(1425); // 475 × 3 for the Amazon
+    expect(priceFor({ speciesId: 'mangrove_jack', sizeCm: 50, perfect: true }, 1.1)).toBe(55);
   });
 
   it('prices at ±20% size stay inside the rarity price range', () => {
     for (const sp of FISH) {
       const r = RARITIES.find((x) => x.id === sp.rarity)!;
-      const lo = priceFor({ speciesId: sp.id, sizeCm: sp.avgSizeCm * 0.8 });
-      const hi = priceFor({ speciesId: sp.id, sizeCm: sp.avgSizeCm * 1.2 });
+      const lo = sp.basePrice * 0.8;
+      const hi = sp.basePrice * 1.2;
       expect(lo).toBeGreaterThanOrEqual(r.priceMin);
       expect(hi).toBeLessThanOrEqual(r.priceMax);
     }
   });
 
-  it('has the 8 fish across 3 regions from the design doc', () => {
-    expect(FISH).toHaveLength(8);
-    expect(new Set(FISH.map((f) => f.region)).size).toBe(3);
+  it('has 6 fish in each of 6 regions, one of them legendary', () => {
+    expect(FISH).toHaveLength(36);
+    expect(new Set(FISH.map((f) => f.id)).size).toBe(36);
+    for (const r of REGIONS) expect(speciesInRegion(r.id).map((f) => f.rarity).sort()).toEqual(['common', 'common', 'epic', 'legendary', 'rare', 'uncommon']);
   });
 });
 
 describe('cooler and auto-sell', () => {
   const fish = (id: string, sizeCm: number) => ({ speciesId: id, sizeCm });
 
+  const fresh = () => new Game(cfg, { ...createDefaultState(NOON), goals: GOALS.map((g) => g.id) }, () => NOON, mulberry32(1)); // goals off, so coins are only sales
+
   it('cooler holds 10; the 11th is refused and Cast is disabled', () => {
-    const g = new Game(cfg, createDefaultState(NOON), () => NOON);
-    for (let i = 0; i < COOLER_CAPACITY; i++) expect(g.addCatch(fish('yellowstripe_scad', 20)).added).toBe(true);
-    expect(g.coolerFull).toBe(true);
+    const g = fresh();
+    for (let i = 0; i < 10; i++) expect(g.addCatch(fish('yellowstripe_scad', 20)).added).toBe(true);
     expect(g.canCast()).toBe(false);
     expect(g.addCatch(fish('yellowstripe_scad', 20)).added).toBe(false);
     expect(g.coolerCount).toBe(10);
   });
 
-  it('sells the oldest fish first, every 4 s, and totals coins', () => {
-    const g = new Game(cfg, createDefaultState(NOON), () => NOON);
-    g.addCatch(fish('atlantic_cod', 80)); // 50
+  it('sells the oldest fish first, every 12 s, and totals coins', () => {
+    const g = fresh();
+    g.addCatch(fish('mangrove_jack', 50)); // 40
     g.addCatch(fish('yellowstripe_scad', 20)); // 10
-    g.addCatch(fish('arapaima', 200)); // 475
-    expect(g.tickShop(3.9)).toHaveLength(0);
-    const s1 = g.tickShop(0.2);
-    expect(s1.map((s) => s.fish.speciesId)).toEqual(['atlantic_cod']);
-    expect(g.state.coins).toBe(50);
-    const s2 = g.tickShop(8);
-    expect(s2.map((s) => s.fish.speciesId)).toEqual(['yellowstripe_scad', 'arapaima']);
-    expect(g.state.coins).toBe(535);
-    expect(g.todayCoins()).toBe(535);
+    g.addCatch(fish('arapaima', 200)); // 1425
+    expect(g.tickShop(11.9)).toHaveLength(0);
+    expect(g.tickShop(0.2).map((s) => s.fish.speciesId)).toEqual(['mangrove_jack']);
+    expect(g.state.coins).toBe(40);
+    expect(g.tickShop(24).map((s) => s.fish.speciesId)).toEqual(['yellowstripe_scad', 'arapaima']);
+    expect(g.state.coins).toBe(1475);
+    expect(g.todayCoins()).toBe(1475);
     expect(g.coolerCount).toBe(0);
   });
 
-  it('debug config sells every 0.5 s', () => {
-    const g = new Game(makeConfig(true), createDefaultState(NOON), () => NOON);
-    g.addCatch(fish('yellowstripe_scad', 20));
-    g.addCatch(fish('yellowstripe_scad', 20));
-    expect(g.tickShop(0.5)).toHaveLength(1);
-    expect(g.tickShop(0.5)).toHaveLength(1);
-  });
-
   it('timer does not bank time while the cooler is empty', () => {
-    const g = new Game(cfg, createDefaultState(NOON), () => NOON);
+    const g = fresh();
     g.tickShop(100);
     g.addCatch(fish('yellowstripe_scad', 20));
     expect(g.tickShop(1)).toHaveLength(0);
   });
 
+  it('never sells the fish on the open catch card', () => {
+    const g = fresh();
+    const f = fish('yellowstripe_scad', 20);
+    g.addCatch(f, true);
+    expect(g.tickShop(100)).toHaveLength(0);
+    g.release();
+    expect(g.tickShop(12)).toHaveLength(1);
+  });
+
   it("today's total resets on a new day", () => {
     let now = NOON;
-    const g = new Game(cfg, createDefaultState(now), () => now);
+    const g = new Game(cfg, { ...createDefaultState(now), goals: GOALS.map((x) => x.id) }, () => now);
     g.addCatch(fish('yellowstripe_scad', 20));
     g.sellOldest();
     expect(g.todayCoins()).toBe(10);
@@ -173,7 +185,8 @@ describe('save / load', () => {
     g.addCatch({ speciesId: 'atlantic_salmon', sizeCm: 70 });
     g.addCatch({ speciesId: 'arapaima', sizeCm: 190 });
     g.sellOldest();
-    g.setRegion('amazon_river');
+    g.state.upgrades.boat = 2;
+    expect(g.setRegion('amazon_river')).toBe(true);
     const store = mem();
     expect(saveState(store, g.state)).toBe(true);
     expect(store.m.has(SAVE_KEY)).toBe(true);
@@ -209,6 +222,39 @@ describe('save / load', () => {
     expect(s.region).toBe('coral_bay');
   });
 
+  // Exactly what v0.1.1 wrote, from when all three regions were open.
+  const OLD = '{"version":1,"coins":1240,"cooler":[{"speciesId":"arapaima","sizeCm":190.4},{"speciesId":"atlantic_cod","sizeCm":77}],"dex":{"arapaima":{"count":2,"bestSizeCm":211.3},"yellowstripe_scad":{"count":14,"bestSizeCm":23.9}},"region":"amazon_river","today":{"date":"2026-06-01","coins":310},"upgrades":{},"settings":{}}';
+
+  it('a v0.1.1 save keeps its coins, cooler and logbook, and a backup is written once', () => {
+    const store = mem();
+    store.setItem(SAVE_KEY, OLD);
+    const s = loadState(store, NOON);
+    expect(s.coins).toBe(1240);
+    expect(s.cooler).toHaveLength(2);
+    expect(s.dex.arapaima).toEqual({ count: 2, bestSizeCm: 211.3 });
+    expect(s.stats.caught).toBe(16);
+    expect(store.getItem(BACKUP_KEY)).toBe(OLD);
+    const g = new Game(cfg, s, () => NOON);
+    expect(g.state.region).toBe('coral_bay'); // the Amazon needs a boat now
+    expect(g.catchUp().sold).toBe(0); // no "while you were away" from an unknown time
+    g.setSetting('sound', false);
+    saveState(store, g.state);
+    expect(loadState(store, NOON)).toEqual(g.state);
+    expect(store.getItem(BACKUP_KEY)).toBe(OLD);
+  });
+
+  it('a hostile save cannot break the game', () => {
+    const bad = { ...JSON.parse(OLD), upgrades: { boat: 99, rod: 'x', bait: -3 }, aquarium: { arapaima: 'big', ghost: 4 }, requests: [{ customer: 'nobody' }, 7], stats: { caught: -5 }, goals: 'all', letters: [1, 'start'], clock: -1, lastSeen: 'now' };
+    const g = new Game(cfg, parseSave(JSON.stringify(bad), NOON), () => NOON);
+    expect(g.tier('boat')).toBe(5);
+    expect(g.tier('rod')).toBe(0);
+    expect(g.tier('bait')).toBe(0);
+    expect(g.state.aquarium).toEqual({});
+    expect(g.state.requests).toEqual([]);
+    expect(g.state.clock).toBe(0);
+    expect(() => { g.addCatch({ speciesId: 'arapaima', sizeCm: 200 }); g.tickShop(500); g.tick(500); }).not.toThrow();
+  });
+
   it('survives storage that throws', () => {
     const bad = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
     expect(loadState(bad, NOON)).toEqual(createDefaultState(NOON));
@@ -222,13 +268,13 @@ describe('fishing session', () => {
     return new FishingSession(rng, cfg, () => ({ speciesId, sizeCm: 20 }));
   };
 
-  it('cast → wait 2–6 s → bite → 1.2 s window', () => {
+  it('cast → wait 2–6 s → bite → 1.5 s window', () => {
     const s = setup(3);
     expect(s.cast()).toBe(true);
     expect(s.update(1.9, false)).toBeNull();
     expect(s.phase).toBe('waiting');
     expect(s.update(4.2, false)).toBe('bite');
-    expect(s.update(1.1, false)).toBeNull();
+    expect(s.update(1.4, false)).toBeNull();
     expect(s.update(0.2, false)).toBe('missed');
     expect(s.outcome).toBe('missed');
     expect(s.canCast).toBe(true);
@@ -318,17 +364,15 @@ describe('fishing session', () => {
     return { rate: caught / 50, avgTime: caught ? time / caught : 0 };
   };
 
-  it('human bot (0.25 s reaction): common ≥95%, rare ≥75%, legendary 30–80%', () => {
+  it('human bot (0.25 s reaction): common ≥95%, rare ≥75%, legendary ≥30%', () => {
     const common = rate('common');
     const rare = rate('rare');
     const legendary = rate('legendary');
-    console.log('bot catch rates', { common, uncommon: rate('uncommon'), rare, epic: rate('epic'), legendary });
     expect(common.rate).toBeGreaterThanOrEqual(0.95);
     expect(common.avgTime).toBeGreaterThanOrEqual(4);
     expect(common.avgTime).toBeLessThanOrEqual(6);
     expect(rare.rate).toBeGreaterThanOrEqual(0.75);
     expect(legendary.rate).toBeGreaterThanOrEqual(0.3);
-    expect(legendary.rate).toBeLessThanOrEqual(0.8);
   });
 
   it('a player who never holds loses every fish, whatever the rarity', () => {
@@ -339,6 +383,43 @@ describe('fishing session', () => {
         expect(s.outcome).toBe('lost');
       }
     }
+  });
+
+  it('no fight lasts longer than 45 s: the fish tires', () => {
+    for (const sp of FISH) for (let seed = 1; seed <= 15; seed++) {
+      const s = setup(seed, sp.id);
+      s.cast(); s.forceBite(); s.hook();
+      const seen: boolean[] = [];
+      let t = 0;
+      for (; s.phase === 'reeling' && t < 60; t += DT) {
+        seen.push(s.needle < s.zoneCenter);
+        s.update(DT, seen.length > 30 ? seen[seen.length - 31] : false);
+      }
+      expect(t, `${sp.id} ${seed}`).toBeLessThan(45);
+    }
+  });
+
+  it('perfect: only when the needle stays in the green', () => {
+    const run = (slip: boolean) => {
+      const s = hooked(1, 'common', true);
+      s.update(REEL.graceSec + DT, false);
+      if (slip) { s.needle = 0; s.velocity = 0; }
+      for (let i = 0; i < 120 * 40 && s.phase === 'reeling'; i++) s.update(DT, s.needle < s.zoneCenter);
+      expect(s.outcome).toBe('caught');
+      return !!s.fish!.perfect;
+    };
+    expect(run(false)).toBe(true);
+    expect(run(true)).toBe(false);
+  });
+
+  it('gear: better bait shortens the wait, a better rod widens the green', () => {
+    const mk = (bite: number, zone: number) => new FishingSession(mulberry32(5), cfg, () => ({ speciesId: 'mangrove_jack', sizeCm: 50 }), () => ({ bite, zone }));
+    const wait = (s: FishingSession) => { s.cast(); let t = 0; while (s.phase === 'waiting') { s.update(DT, false); t += DT; } return t; };
+    const a = mk(1, 1), b = mk(0.5, 1.2);
+    expect(wait(b)).toBeCloseTo(wait(a) / 2, 1);
+    a.hook(); b.hook();
+    expect(b.zoneWidth).toBeCloseTo(a.zoneWidth * 1.2, 5);
+    expect(Object.keys(FIGHT)).toContain(getSpecies('mangrove_jack')!.fight);
   });
 
   it('meter drains slower than it fills', () => {

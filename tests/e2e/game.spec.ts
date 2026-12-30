@@ -1,188 +1,250 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const SHOT = 'docs/screenshots/v0.1';
-const SHOT2 = 'docs/screenshots/v0.1.2';
-const KEEP = { x: 195, y: 56 + 70 + 318 }; // 'Keep fishing' button centre
-const TAB_Y = 812;
-const tabX = (i: number) => 48.75 + 97.5 * i;
-const ACTION = { x: 195, y: 740 };
+const SHOT = 'docs/screenshots/v1.0';
+const ACTION = { x: 195, y: 718 };
+const AGAIN = { x: 279, y: 718 };
+const KEEP = { x: 112, y: 718 };
+const TABS = ['fish', 'shop', 'harbour', 'aquarium', 'logbook'];
 
-const state = (page: Page) => page.evaluate(() => (window as any).__debug.state());
-const phase = (page: Page) => page.evaluate(() => (window as any).__debug.phase());
-const waitPhase = (page: Page, p: string) => page.waitForFunction((x) => (window as any).__debug?.phase() === x, p);
-const goTab = async (page: Page, i: number) => { await page.mouse.click(tabX(i), TAB_Y); };
-
-async function catchOne(page: Page) {
-  await page.mouse.click(ACTION.x, ACTION.y); // cast
-  // debug mode can bite within 0.3 s, so 'waiting' may already be over: accept either, then make sure of the bite
-  await page.waitForFunction(() => ['waiting', 'bite'].includes((window as any).__debug?.phase()));
-  if ((await phase(page)) === 'waiting') await page.evaluate(() => (window as any).__debug.forceBite());
-  await waitPhase(page, 'bite');
-  // hook: a tap landing right after the cast tap can be swallowed by the button, so tap until it takes
+const dbg = <T>(page: Page, fn: string, ...args: unknown[]) => page.evaluate(([f, a]) => (window as any).__debug[f as string](...(a as unknown[])), [fn, args] as const) as Promise<T>;
+const state = (page: Page) => dbg<any>(page, 'state');
+const hint = (page: Page) => dbg<any>(page, 'hint');
+const goTab = (page: Page, name: string) => page.mouse.click(39 + 78 * TABS.indexOf(name), 802);
+const ready = (page: Page) => page.waitForFunction(() => !!(window as any).__debug);
+const closeAll = async (page: Page) => {
   await expect(async () => {
-    if ((await phase(page)) === 'bite') await page.mouse.click(ACTION.x, ACTION.y);
-    expect(await phase(page)).toBe('reeling');
-  }).toPass({ timeout: 10_000 });
-  return;
-}
+    if (await dbg(page, 'modal')) await dbg(page, 'closeModal');
+    expect(await dbg(page, 'modal')).toBeNull();
+  }).toPass();
+};
 
-/** Force the catch and close the card the quick way (debug), so loops can cast again. */
-async function landAndClose(page: Page) {
-  await page.evaluate(() => (window as any).__debug.forceCatch());
-  await waitPhase(page, 'result');
-  await page.evaluate(() => (window as any).__debug.dismissCard());
+async function hookOne(page: Page) {
+  await page.mouse.click(ACTION.x, ACTION.y);
+  await page.waitForFunction(() => ['waiting', 'bite'].includes((window as any).__debug.phase()));
+  // debug mode bites within 0.3 s and the bite lasts 1.5 s, so tap until the hook takes
+  await expect(async () => {
+    if ((await dbg(page, 'phase')) === 'waiting') await dbg(page, 'forceBite');
+    if ((await dbg(page, 'phase')) === 'bite') await page.mouse.click(195, 420);
+    expect(await dbg(page, 'phase')).toBe('reeling');
+  }).toPass({ timeout: 10_000 });
+}
+async function catchOne(page: Page) {
+  await hookOne(page);
+  await dbg(page, 'forceCatch');
+  await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?debug=1');
-  await page.waitForFunction(() => !!(window as any).__debug);
+  await page.goto('/?debug=1&seed=5');
+  await ready(page);
 });
 
-test('tabs switch', async ({ page }) => {
-  expect(await page.evaluate(() => (window as any).__debug.tab())).toBe('Fish');
-  for (const [i, name] of ['Fish', 'Shop', 'Upgrades', 'Fishdex'].entries()) {
-    await goTab(page, i);
-    expect(await page.evaluate(() => (window as any).__debug.tab())).toBe(name);
-  }
-  await goTab(page, 2);
-  await page.waitForTimeout(200);
-  await page.screenshot({ path: `${SHOT}/upgrades.png` });
-});
-
-test('catch, sell, persist', async ({ page }) => {
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${SHOT}/fish-idle.png` });
-
-  await catchOne(page);
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: `${SHOT}/fish-reeling.png` });
-  await page.evaluate(() => (window as any).__debug.forceCatch());
-  await waitPhase(page, 'result');
-  await page.evaluate(() => (window as any).__debug.dismissCard());
-
-  let s = await state(page);
-  expect(s.cooler.length).toBe(1);
-  expect(Object.keys(s.dex).length).toBe(1);
-  const coinsBefore = s.coins;
-
-  // catch two more so the shop has something to sell while we look at it
-  for (let i = 0; i < 2; i++) {
-    await catchOne(page);
-    await landAndClose(page);
-  }
-
-  await goTab(page, 1);
-  await page.waitForFunction(() => (window as any).__debug.saleInFlight() > 0);
-  await page.screenshot({ path: `${SHOT}/shop-mid-sale.png` });
-
-  await page.waitForFunction(() => {
-    const s = (window as any).__debug.state();
-    return s.cooler.length === 0 && s.coins > 0;
-  });
-  s = await state(page);
-  expect(s.coins).toBeGreaterThan(coinsBefore);
-  expect(s.today.coins).toBe(s.coins);
-
-  await goTab(page, 3);
-  await page.waitForTimeout(200);
-  await page.screenshot({ path: `${SHOT}/fishdex.png` });
-
-  const saved = await state(page);
+test('a new player gets the first letter, then can fish', async ({ page }) => {
+  expect(await dbg(page, 'modal')).toBe('letter:start');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOT}/letter.png` });
+  await page.mouse.click(195, 632);
+  await page.waitForFunction(() => (window as any).__debug.modal() === null);
   await page.reload();
-  await page.waitForFunction(() => !!(window as any).__debug);
+  await ready(page);
+  expect(await dbg(page, 'modal')).toBeNull(); // read once
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOT}/fish.png` });
+  await hookOne(page);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: `${SHOT}/reeling.png` });
+});
+
+test('every tab opens', async ({ page }) => {
+  await closeAll(page);
+  for (const name of TABS) {
+    await goTab(page, name);
+    expect(await dbg(page, 'tab')).toBe(name);
+  }
+});
+
+test('holding reels in without the debug catch', async ({ page }) => {
+  await closeAll(page);
+  await hookOne(page);
+  // play the fight like a person: hold while the needle is left of the green zone
+  let down = false;
+  for (let i = 0; i < 900 && (await dbg(page, 'phase')) === 'reeling'; i++) {
+    const h = await hint(page), want = h.needle < h.zone;
+    if (want !== down) { down = want; if (want) { await page.mouse.move(120, 500); await page.mouse.down(); } else await page.mouse.up(); }
+    await page.waitForTimeout(15);
+  }
+  if (down) await page.mouse.up();
+  expect(await dbg(page, 'phase')).toBe('result');
+});
+
+test('catch, sell, and keep it all after a reload', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await catchOne(page);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOT}/catch.png` });
+  expect((await state(page)).cooler.length).toBe(1);
+  await page.mouse.click(AGAIN.x, AGAIN.y); // closes the card and casts
+  await page.waitForFunction(() => ['waiting', 'bite', 'reeling'].includes((window as any).__debug.phase()));
+  await goTab(page, 'shop');
+  await dbg(page, 'pauseShop', false);
+  await page.waitForFunction(() => (window as any).__debug.saleInFlight() > 0);
+  await page.waitForFunction(() => { const s = (window as any).__debug.state(); return s.cooler.length === 0 && s.stats.sold === 1; });
+  await closeAll(page);
+  const saved = await state(page);
+  expect(saved.coins).toBeGreaterThan(0);
+  expect(saved.today.coins).toBeGreaterThan(0);
+  await page.reload();
+  await ready(page);
   const after = await state(page);
   expect(after.coins).toBe(saved.coins);
   expect(after.dex).toEqual(saved.dex);
-  expect(Object.keys(after.dex).length).toBeGreaterThan(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('catchandsell.save.v1')!).version)).toBe(1);
 });
 
-test('cooler full disables Cast and hints at the shop; selling re-enables it', async ({ page }) => {
-  await page.evaluate(() => (window as any).__debug.pauseShop(true));
-  for (let i = 0; i < 10; i++) {
-    await catchOne(page);
-    await landAndClose(page);
-  }
-  expect((await state(page)).cooler.length).toBe(10);
-  const full = await page.evaluate(() => (window as any).__debug.hint());
-  expect(full.castEnabled).toBe(false);
-  expect(full.status).toContain('Shop');
-  // clicking Cast does nothing
-  await page.mouse.click(ACTION.x, ACTION.y);
-  expect(await phase(page)).toBe('result');
-
-  await page.evaluate(() => (window as any).__debug.pauseShop(false));
-  await page.waitForFunction(() => (window as any).__debug.state().cooler.length < 10);
-  await page.waitForFunction(() => (window as any).__debug.hint().castEnabled);
+test('a busy thumb cannot close the catch card unread', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await hookOne(page);
+  await page.mouse.move(AGAIN.x, AGAIN.y);
+  await page.mouse.down();
+  await dbg(page, 'forceCatch');
+  await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
+  await page.waitForTimeout(700);
+  await page.mouse.up(); // a hold that began while reeling
+  await page.waitForTimeout(200);
+  const h = await hint(page);
+  expect(h.cardVisible).toBe(true);
+  expect(h.cardName).not.toBe('');
 });
 
-test('corrupt save falls back to a fresh game', async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem('catchandsell.save.v1', '{oops'));
+test('a kept fish moves to the aquarium instead of the shop', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await catchOne(page);
+  expect((await hint(page)).canKeep).toBe(true);
+  await page.waitForTimeout(700);
+  await page.mouse.click(KEEP.x, KEEP.y);
+  await page.waitForFunction(() => Object.keys((window as any).__debug.state().aquarium).length === 1);
+  expect((await state(page)).cooler).toEqual([]);
+});
+
+test('a full cooler stops casting until the shop sells', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await page.evaluate(() => (window as any).__debug.give({ cooler: Array.from({ length: 10 }, () => ({ speciesId: 'yellowstripe_scad', sizeCm: 16 })) }));
+  await page.waitForFunction(() => (window as any).__debug.hint().label === 'Cooler full');
+  expect((await hint(page)).castEnabled).toBe(false);
+  await page.mouse.click(ACTION.x, ACTION.y);
+  expect(await dbg(page, 'phase')).toBe('idle');
+  await dbg(page, 'pauseShop', false);
+  await page.waitForFunction(() => (window as any).__debug.hint().castEnabled);
+  expect(await dbg(page, 'lastPop')).toMatch(/^\+\d+$/); // sold while looking at another screen
+});
+
+test('buying a boat opens new waters and sails there', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'give', { coins: 50_000 });
+  await goTab(page, 'harbour');
+  await page.waitForFunction(() => (window as any).__debug.upgradeButton('boat')?.enabled);
+  const b = await dbg<{ x: number; y: number }>(page, 'upgradeButton', 'boat');
+  await page.mouse.click(b.x, b.y);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'new-waters');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOT}/new-waters.png` });
+  await page.mouse.click(195, (844 - 456) / 2 + 364);
+  await page.waitForFunction(() => (window as any).__debug.state().region === 'north_atlantic');
+  expect(await dbg(page, 'tab')).toBe('fish');
+});
+
+test('the shop sells while you are away', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await dbg(page, 'give', { cooler: [{ speciesId: 'yellowstripe_scad', sizeCm: 16 }, { speciesId: 'yellowstripe_scad', sizeCm: 17 }] });
+  // an hour ago, by the save's own clock; written after the page's own save on leaving
+  await page.addInitScript(() => {
+    const k = 'catchandsell.save.v1', raw = localStorage.getItem(k);
+    if (raw && !sessionStorage.getItem('aged')) { const s = JSON.parse(raw); s.lastSeen -= 3_600_000; localStorage.setItem(k, JSON.stringify(s)); sessionStorage.setItem('aged', '1'); }
+  });
   await page.reload();
-  await page.waitForFunction(() => !!(window as any).__debug);
+  await ready(page);
+  expect(await dbg(page, 'modal')).toBe('away');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOT}/welcome-back.png` });
+  expect((await state(page)).cooler).toEqual([]);
+  expect((await state(page)).coins).toBeGreaterThan(0);
+});
+
+test('starting over takes two taps and keeps the settings', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'give', { coins: 777, settings: { music: false } });
+  const top = (844 - 424) / 2;
+  await page.mouse.click(350, 31);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'settings');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${SHOT}/settings.png` });
+  await page.mouse.click(195, top + 364);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'reset');
+  expect((await state(page)).coins).toBe(777);
+  await page.waitForTimeout(700);
+  await page.mouse.click(195, (844 - 258) / 2 + 216);
+  await page.waitForFunction(() => (window as any).__debug?.state().coins === 0);
+  expect((await state(page)).settings.music).toBe(false);
+});
+
+test('a corrupt save falls back to a fresh game', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('catchandsell.save.v1', '{oops'));
+  await page.reload();
+  await ready(page);
   const s = await state(page);
   expect(s.coins).toBe(0);
   expect(s.cooler).toEqual([]);
 });
 
-const hint = (page: Page) => page.evaluate(() => (window as any).__debug.hint());
-
-test('catch card stays readable, then Keep fishing closes it', async ({ page }) => {
-  await page.evaluate(() => (window as any).__debug.pauseShop(true));
-  // early tap (inside the 0.6 s lock) does nothing
-  await catchOne(page);
-  await page.evaluate(() => (window as any).__debug.forceCatch());
-  await waitPhase(page, 'result');
-  await page.mouse.click(KEEP.x, KEEP.y);
-  expect((await hint(page)).cardVisible).toBe(true);
-  await page.evaluate(() => (window as any).__debug.dismissCard());
-
-  // a press that starts while reeling and is still held when the catch lands
-  await catchOne(page);
-  await page.mouse.move(195, 600);
-  await page.mouse.down();
-  await page.waitForTimeout(200);
-  await page.evaluate(() => (window as any).__debug.forceCatch());
-  await waitPhase(page, 'result');
-  await page.waitForTimeout(1000);
-  let h = await hint(page);
-  expect(h.cardVisible).toBe(true);
-  expect(h.cardName).not.toBe('');
-  await page.mouse.up();
-  await page.waitForTimeout(200);
-  expect((await hint(page)).cardVisible).toBe(true);
-  await page.screenshot({ path: `${SHOT2}/catch-card.png` });
-
-  await page.mouse.click(KEEP.x, KEEP.y);
-  await page.waitForFunction(() => !(window as any).__debug.hint().cardVisible);
-  h = await hint(page);
-  expect(h.label).toBe('CAST');
-  expect(h.castEnabled).toBe(true);
+test('a v0.1 save keeps its coins, fish and logbook', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('catchandsell.save.v1', JSON.stringify({
+    version: 1, coins: 432, cooler: [], dex: { giant_trevally: { count: 2, bestSizeCm: 88 } }, region: 'coral_bay', today: { date: '2026-01-01', coins: 9 }, upgrades: {}, settings: {},
+  })));
+  await page.reload();
+  await ready(page);
+  const s = await state(page);
+  expect(s.coins).toBeGreaterThanOrEqual(432); // plus goals already met
+  expect(s.dex.giant_trevally).toEqual({ count: 2, bestSizeCm: 88 });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('catchandsell.save.v1.before-1.0')!).coins)).toBe(432);
 });
 
-test('reeling is calm: a 1 s hold moves the needle right but not to the edge', async ({ page }) => {
-  await page.evaluate(() => (window as any).__debug.pauseShop(true));
-  await catchOne(page);
-  await page.mouse.move(120, 700);
-  await page.mouse.down();
-  await page.waitForTimeout(1000);
-  const r = await page.evaluate(() => (window as any).__debug.reel());
-  await page.screenshot({ path: `${SHOT2}/reeling.png` });
-  await page.mouse.move(300, 500); // sliding the thumb does not release
+test('screens of a player halfway through', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await page.evaluate(async () => {
+    const load = (p: string) => import(/* @vite-ignore */ p);
+    const { FISH } = await load('/src/data/fish.ts'), { GOALS } = await load('/src/data/goals.ts'), { LETTERS } = await load('/src/data/letters.ts');
+    const dex: any = {}, aquarium: any = {}, letters = LETTERS.slice(0, 5).map((l: any) => l.id);
+    FISH.slice(0, 17).forEach((f: any, i: number) => { dex[f.id] = { count: 20 - i, bestSizeCm: f.avgSizeCm }; if (i < 14) aquarium[f.id] = f.avgSizeCm; });
+    (window as any).__debug.give({
+      coins: 8450, dex, aquarium, letters, lettersRead: letters.slice(0, 4), goals: GOALS.slice(0, 14).map((g: any) => g.id), upgrades: { boat: 2, rod: 1, bait: 1, cooler: 1, counter: 1 },
+      friends: { mei: 4, tomas: 1 }, stats: { caught: 140, sold: 120, earned: 30000, perfect: 6, requests: 5, nightCaught: 30, rareCaught: 12 },
+      requests: [{ customer: 'mei', speciesId: FISH[2].id, need: 3, have: 1, bonus: 240 }, { customer: 'cat', speciesId: FISH[8].id, need: 2, have: 0, bonus: 900 }],
+      cooler: FISH.slice(0, 11).map((f: any) => ({ speciesId: f.id, sizeCm: f.avgSizeCm })),
+    });
+  });
   await page.waitForTimeout(300);
-  const r2 = await page.evaluate(() => (window as any).__debug.reel());
-  await page.mouse.up();
-  expect(r.needle).toBeGreaterThan(0.52);
-  expect(r.needle).toBeLessThan(0.95);
-  expect(r2.needle).toBeGreaterThan(r.needle);
-  expect(r2.velocity).toBeGreaterThan(0);
-});
-
-test('a sale off the Shop tab shows a toast', async ({ page }) => {
-  await catchOne(page);
-  await landAndClose(page);
-  await page.waitForFunction(() => (window as any).__debug.toast().visible);
-  const t = await page.evaluate(() => (window as any).__debug.toast());
-  expect(t.text).toMatch(/^\+\d+ · .+ sold$/);
-  await page.screenshot({ path: `${SHOT2}/sale-toast.png` });
+  await closeAll(page);
+  for (const name of ['shop', 'harbour', 'aquarium', 'logbook']) {
+    await goTab(page, name);
+    await page.waitForTimeout(400);
+    await closeAll(page);
+    await page.waitForFunction(() => !(window as any).__debug.toast().visible);
+    await page.screenshot({ path: `${SHOT}/${name}.png` });
+  }
+  await goTab(page, 'fish');
+  await page.mouse.click(317, 91);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'travel');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOT}/travel.png` });
+  await closeAll(page);
+  await dbg(page, 'give', { clock: 215 });
+  await page.waitForFunction(() => !(window as any).__debug.toast().visible);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOT}/night.png` });
 });

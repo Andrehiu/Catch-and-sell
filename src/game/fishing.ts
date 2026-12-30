@@ -1,4 +1,4 @@
-import { getSpecies } from '../data/fish';
+import { getSpecies, type FightStyle } from '../data/fish';
 import { getRarity, type RarityId } from '../data/rarities';
 import type { GameConfig } from './config';
 import type { CaughtFish } from './fish';
@@ -22,6 +22,17 @@ export const REEL = {
   surgeKick: 0.2, // surge size: velocity kick = ±(rarity wobble × this) track/s
   widthJitter: 0.2, // each hooked fish has its green zone ±this fraction wider/narrower
   graceSec: 0.8, // after hooking: needle and meter frozen, holding ignored
+  tireSec: 12, // after this long the fish tires: its green zone grows, so no fight drags on
+  tireRate: 0.06, // zone growth per second once tired (fraction of its first width)
+  perfectSlipSec: 0.05, // total time outside the green that still counts as a perfect catch
+};
+
+/** What makes one fish feel different from another: factors on the numbers above. */
+export const FIGHT: Record<FightStyle, { label: string; surge: number; drift: number; pull: number; land: number }> = {
+  steady: { label: 'Swims steadily', surge: 1, drift: 1, pull: 1, land: 1 },
+  darter: { label: 'Darts about', surge: 1.5, drift: 0.8, pull: 1, land: 0.85 },
+  heavy: { label: 'Slow and heavy', surge: 0.7, drift: 0.7, pull: 0.85, land: 1.2 },
+  glider: { label: 'Glides from side to side', surge: 0.6, drift: 1.6, pull: 1, land: 1 },
 };
 
 /**
@@ -39,9 +50,13 @@ export class FishingSession {
   meter = 0;
   /** Rarity wobble strength; public so tests can switch it off. */
   wobble = 0;
+  /** Seconds the needle has spent outside the green (after the grace period). */
+  slipped = 0;
+  private fight = FIGHT.steady;
   private fillRate = 0.13;
   zoneCenter = 0.5;
   zoneWidth = 0.4;
+  private firstZone = 0.4;
 
   private waitLeft = 0;
   private biteLeft = 0;
@@ -55,7 +70,14 @@ export class FishingSession {
     private readonly rng: Rng,
     private readonly config: GameConfig,
     private readonly rollFish: () => CaughtFish,
+    /** Upgrades in force right now: bait (shorter wait) and rod (wider green zone). */
+    private readonly gear: () => { bite: number; zone: number } = () => ({ bite: 1, zone: 1 }),
   ) {}
+
+  /** Still on course for a perfect catch? */
+  get perfect(): boolean {
+    return this.slipped <= REEL.perfectSlipSec;
+  }
 
   get canCast(): boolean {
     return this.phase === 'idle' || this.phase === 'result';
@@ -66,21 +88,24 @@ export class FishingSession {
     this.phase = 'waiting';
     this.outcome = null;
     this.fish = null;
-    this.waitLeft = randRange(this.rng, this.config.biteWaitMinSec, this.config.biteWaitMaxSec);
+    this.waitLeft = randRange(this.rng, this.config.biteWaitMinSec, this.config.biteWaitMaxSec) * this.gear().bite;
     return true;
   }
 
-  /** Tap on the bite (the optional rarity is for tests: no legendary species exists yet) → fish is rolled and the reel mini-game starts. */
+  /** Tap on the bite (the optional rarity overrides the difficulty, for tests) → fish is rolled and the reel mini-game starts. */
   hook(rarityOverride?: RarityId): boolean {
     if (this.phase !== 'bite') return false;
     this.fish = this.rollFish();
     const sp = getSpecies(this.fish.speciesId);
     const diff = getRarity(rarityOverride ?? (sp ? sp.rarity : 'common')).reel;
-    this.zoneWidth = diff.zoneWidth * (1 + (this.rng() * 2 - 1) * REEL.widthJitter);
+    this.fight = FIGHT[(!rarityOverride && sp?.fight) || 'steady'];
+    this.zoneWidth = this.gear().zone * diff.zoneWidth * (1 + (this.rng() * 2 - 1) * REEL.widthJitter);
+    this.firstZone = this.zoneWidth;
     this.wobble = diff.wobble;
-    this.fillRate = (1 - REEL.startMeter) / diff.landSec;
+    this.fillRate = (1 - REEL.startMeter) / (diff.landSec * this.fight.land);
     this.velocity = 0;
-    this.zoneDrift = diff.zoneDrift;
+    this.zoneDrift = diff.zoneDrift * this.fight.drift;
+    this.slipped = 0;
     this.phaseA = this.rng() * Math.PI * 2;
     this.phaseB = this.rng() * Math.PI * 2;
     this.reelTime = 0;
@@ -90,6 +115,11 @@ export class FishingSession {
     this.zoneCenter = 0.5;
     this.phase = 'reeling';
     return true;
+  }
+
+  /** The fish has tired: the green zone is growing. */
+  get tired(): boolean {
+    return this.phase === 'reeling' && this.reelTime > REEL.tireSec;
   }
 
   /** True during the first moments of reeling (needle frozen, holding ignored). */
@@ -127,6 +157,7 @@ export class FishingSession {
     const wasGrace = this.reelTime < REEL.graceSec;
     this.reelTime += dt;
     const t = this.reelTime;
+    if (t > REEL.tireSec) this.zoneWidth = Math.min(0.9, this.firstZone * (1 + (t - REEL.tireSec) * REEL.tireRate));
     const half = this.zoneWidth / 2;
     this.zoneCenter = Math.min(1 - half, Math.max(half, 0.5 + this.zoneDrift * (Math.sin(t * 1.1 + this.phaseA) + 0.6 * Math.sin(t * 2.3 + this.phaseB)) / 1.6));
     if (wasGrace) return null; // grace: nothing moves except the zone, holding is ignored
@@ -135,9 +166,9 @@ export class FishingSession {
     this.surgeLeft -= dt;
     if (this.surgeLeft <= 0) {
       this.surgeLeft = randRange(this.rng, REEL.surgeMin, REEL.surgeMax);
-      this.velocity += (this.rng() * 2 - 1) * this.wobble * REEL.surgeKick;
+      this.velocity += (this.rng() * 2 - 1) * this.wobble * REEL.surgeKick * this.fight.surge;
     }
-    this.velocity += ((holding ? REEL.accel : -REEL.fall) + disturbance) * dt;
+    this.velocity += ((holding ? REEL.accel : -REEL.fall) * this.fight.pull + disturbance) * dt;
     this.velocity = Math.min(REEL.maxUp, Math.max(-REEL.maxDown, this.velocity));
     this.needle += this.velocity * dt;
     if (this.needle >= 1 || this.needle <= 0) {
@@ -146,10 +177,12 @@ export class FishingSession {
     }
 
     const inZone = Math.abs(this.needle - this.zoneCenter) <= half;
+    if (!inZone) this.slipped += dt;
     this.meter += (inZone ? this.fillRate : -this.fillRate * REEL.drainRatio) * dt;
 
     if (this.meter >= 1) {
       this.meter = 1;
+      if (this.fish && this.perfect) this.fish.perfect = true;
       this.finish('caught');
       return 'caught';
     }

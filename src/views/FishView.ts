@@ -1,316 +1,336 @@
 import Phaser from 'phaser';
-import { getSpecies } from '../data/fish';
+import { ANGLER_HAND, RARITY_COLOR, RARITY_TINT, THEME, art, fishArt, fishSmallArt, moonSpot, sceneArt, setArt } from '../art/manifest';
+import { getSpecies, speciesInRegion } from '../data/fish';
 import { getRarity } from '../data/rarities';
-import { REGIONS } from '../data/regions';
-import { PIXEL_SCALE, RARITY_COLOR, THEME, fishArtId, sceneArtId } from '../art/manifest';
-import { priceFor } from '../game/fish';
-import { FishingSession, type FishingPhase } from '../game/fishing';
-import type { Game } from '../game/game';
-import { COOLER_CAPACITY } from '../game/state';
-import { Button, CONTENT_BOTTOM, CONTENT_Y, W, drawPanel, panel, text } from '../ui/kit';
+import { getRegion } from '../data/regions';
+import { darkness, isNight, untilChange } from '../game/daytime';
+import { type FishingPhase, type FishingSession } from '../game/fishing';
+import type { App, View } from '../ui/app';
+import { Button, TAB_Y, W, drawBar, drawPanel, fit, fmt, mmss, panel, text, title, wrap } from '../ui/kit';
+import { showTravel } from './cards';
 
-const BOBBER = { x: 195, y: 440 };
-const ROD_TIP = { x: 271, y: 528 };
-const TRACK = { x: 40, w: 310, y: 622, h: 22 };
-const METER = { x: 40, w: 310, y: 664, h: 14 };
-/** While reeling, holding anywhere between this y and the tab bar counts as holding. */
-const HOLD_ZONE_Y = 420;
-/** Catch card: ignores input this long after it appears. */
-const CARD_LOCK_SEC = 0.6;
-/** "It swam off" messages dismiss themselves after this long. */
-const MSG_SEC = 1.5;
-const CARD = { x: 25, y: CONTENT_Y + 70, w: 340, h: 350 };
+const BOBBER = { x: 306, y: 468 };
+const BOAT = { x: 118, y: 498 };
+const PANEL = { x: 14, y: 600, w: 362, h: 152 };
+const TRACK = { x: 34, y: 650, w: 322, h: 20 };
+const CARD = { x: 22, y: 128, w: 346, h: 416 };
+/** While a fish is on, holding anywhere below this counts. */
+const HOLD_Y = 160;
+/** The catch card ignores input this many ms after it appears (real time: game time runs slow on a slow phone). */
+const CARD_LOCK = 500;
+const MSG_MS = 1400;
 
-export class FishView {
+export class FishView implements View {
   readonly root: Phaser.GameObjects.Container;
   private readonly bg: Phaser.GameObjects.Image;
-  private readonly regionButtons: Button[] = [];
-  private readonly status: Phaser.GameObjects.Text;
-  private readonly action: Button;
+  private readonly shade: Phaser.GameObjects.Rectangle;
+  private readonly moon: Phaser.GameObjects.Image;
+  private readonly sky: Phaser.GameObjects.Container;
+  private readonly glints: Phaser.GameObjects.Image[] = [];
+  private readonly boat: Phaser.GameObjects.Image;
   private readonly line: Phaser.GameObjects.Graphics;
   private readonly bobber: Phaser.GameObjects.Image;
-  private readonly hooked: Phaser.GameObjects.Image;
-  private readonly bangText: Phaser.GameObjects.Text;
-  private readonly reelPanel: Phaser.GameObjects.Graphics;
-  private readonly reelGfx: Phaser.GameObjects.Graphics;
-  private readonly reelHint: Phaser.GameObjects.Text;
+  private readonly shadow: Phaser.GameObjects.Image;
+  private readonly bang: Phaser.GameObjects.Text;
+  private readonly place: Phaser.GameObjects.Text;
+  private readonly timeIcon: Phaser.GameObjects.Image;
+  private readonly timeText: Phaser.GameObjects.Text;
+  private readonly travel: Button;
+  private readonly status: Phaser.GameObjects.Text;
+  private readonly sub: Phaser.GameObjects.Text;
+  private readonly feel: Phaser.GameObjects.Text;
+  private readonly reel: Phaser.GameObjects.Graphics;
+  private readonly action: Button;
+  private readonly keep: Button;
+  private readonly again: Button;
   private readonly card: Phaser.GameObjects.Container;
+  private readonly cardBg: Phaser.GameObjects.Graphics;
   private readonly cardFish: Phaser.GameObjects.Image;
-  private readonly cardName: Phaser.GameObjects.Text;
-  private readonly cardRarity: Phaser.GameObjects.Text;
-  private readonly cardInfo: Phaser.GameObjects.Text;
-  private readonly cardNew: Phaser.GameObjects.Text;
-  private readonly cardCooler: Phaser.GameObjects.Text;
-  private readonly keepButton: Button;
-  private readonly msg: Phaser.GameObjects.Container;
-  private readonly msgText: Phaser.GameObjects.Text;
-  private readonly holdPointers = new Set<Phaser.Input.Pointer>();
-  private resultOpen = false;
-  private resultAge = 0;
+  private readonly cardTexts: Record<'top' | 'name' | 'rarity' | 'info' | 'badge' | 'fact', Phaser.GameObjects.Text>;
+  private readonly holds = new Set<Phaser.Input.Pointer>();
   private holding = false;
-  private cardName_ = '';
-  private actionLabel = '';
-  private actionEnabled = true;
-  private prevPhase: FishingPhase = 'idle';
+  private resultOpen = false;
+  private resultAt = 0;
+  private castAge = 9;
+  private nibble = 0;
+  private prev: FishingPhase = 'idle';
   private time = 0;
-  private lastRegion = '';
+  private region = '';
 
-  readonly session: FishingSession;
-
-  constructor(
-    scene: Phaser.Scene,
-    private readonly core: Game,
-    session: FishingSession,
-  ) {
-    this.session = session;
-    this.bg = scene.add.image(0, CONTENT_Y, sceneArtId(core.state.region)).setOrigin(0, 0).setScale(PIXEL_SCALE.scene);
+  constructor(private readonly app: App, readonly session: FishingSession) {
+    const { scene, core } = app;
+    this.bg = art(scene, sceneArt(core.state.region), 0, 0).setOrigin(0, 0);
+    this.shade = scene.add.rectangle(0, 0, W, 844, THEME.hex.night, 1).setOrigin(0, 0).setAlpha(0);
+    const stars = Array.from({ length: 26 }, (_, i) => scene.add.circle((i * 97) % 380 + 5, 74 + ((i * 53) % 190), 0.8 + (i % 3) * 0.5, 0xfff8e0, 0.5 + (i % 4) * 0.12));
+    this.moon = art(scene, 'ui.moon', 300, 200, 125);
+    this.sky = scene.add.container(0, 0, [...stars, this.moon]);
+    for (let i = 0; i < 9; i++) this.glints.push(art(scene, 'ui.sparkle', 30 + ((i * 131) % 340), 350 + ((i * 67) % 230), 9 + (i % 3) * 3));
     this.line = scene.add.graphics();
-    this.bobber = scene.add.image(BOBBER.x, BOBBER.y, 'ui.bobber').setScale(PIXEL_SCALE.bobber);
-    this.hooked = scene.add.image(BOBBER.x, BOBBER.y + 60, fishArtId('yellowstripe_scad')).setScale(PIXEL_SCALE.fish).setAlpha(0.6);
-    this.bangText = text(scene, BOBBER.x, BOBBER.y - 50, '!', 44, THEME.accent);
-    const rod = scene.add.image(385, 690, 'ui.rod').setOrigin(1, 1).setScale(PIXEL_SCALE.rod);
+    this.boat = art(scene, 'ui.angler', BOAT.x, BOAT.y, 200);
+    this.bobber = art(scene, 'ui.bobber', BOBBER.x, BOBBER.y, 24);
+    this.shadow = art(scene, fishSmallArt('mangrove_jack'), BOBBER.x, BOBBER.y + 50, 90);
+    this.bang = title(scene, BOBBER.x, BOBBER.y - 50, '!', 46, THEME.paper, { stroke: THEME.accent, strokeThickness: 8 });
 
-    // Region picker
-    const bw = 118;
-    REGIONS.forEach((r, i) => {
-      const b = new Button(scene, 8 + bw / 2 + i * (bw + 6), CONTENT_Y + 30, bw, 44, r.shortName, {
-        down: () => {
-          if (this.session.canCast) this.core.setRegion(r.id);
-        },
-      }, 15);
-      this.regionButtons.push(b);
-    });
+    const placePanel = panel(scene, 14, 66, 232, 50, THEME.hex.paper, 16, 0.92);
+    this.place = title(scene, 28, 81, '', 16).setOrigin(0, 0.5);
+    this.timeIcon = art(scene, 'ui.ic_sun', 36, 102, 16);
+    this.timeText = text(scene, 48, 102, '', 13, THEME.soft).setOrigin(0, 0.5);
+    this.travel = new Button(scene, 317, 91, 118, 50, 'Travel', () => showTravel(app), { look: 'plain', icon: 'ui.ic_map', size: 17 });
 
-    this.status = text(scene, W / 2, CONTENT_Y + 100, '', 18, THEME.cream, { wordWrap: { width: 330 }, align: 'center' });
-    const statusPanel = panel(scene, 20, CONTENT_Y + 74, 350, 52);
+    const box = panel(scene, PANEL.x, PANEL.y, PANEL.w, PANEL.h, THEME.hex.paper, 22, 0.96);
+    this.status = title(scene, 34, 626, '', 20).setOrigin(0, 0.5);
+    this.feel = text(scene, 356, 627, '', 14).setOrigin(1, 0.5);
+    this.sub = text(scene, 34, 663, '', 14, THEME.soft, wrap(322, 'left')).setOrigin(0, 0.5);
+    this.reel = scene.add.graphics();
+    this.action = new Button(scene, W / 2, 718, 326, 54, 'Cast', () => this.act(), { size: 22, instant: true });
+    this.keep = new Button(scene, 112, 718, 162, 54, 'Keep', () => this.keepFish(), { look: 'plain', size: 17 });
+    this.again = new Button(scene, 279, 718, 160, 54, 'Cast again', () => this.castAgain(), { size: 19 });
 
-    // Catch card ("You caught…"), stays until the player taps Keep fishing
-    const cardBg = scene.add.graphics();
-    drawPanel(cardBg, 0, 0, CARD.w, CARD.h);
-    const cardTitle = text(scene, CARD.w / 2, 24, 'You caught…', 16, THEME.dim);
-    this.cardFish = scene.add.image(CARD.w / 2, 104, fishArtId('yellowstripe_scad')).setScale(PIXEL_SCALE.fish);
-    this.cardName = text(scene, CARD.w / 2, 180, '', 22);
-    this.cardRarity = text(scene, CARD.w / 2, 208, '', 16);
-    this.cardInfo = text(scene, CARD.w / 2, 234, '', 16);
-    this.cardNew = text(scene, CARD.w / 2, 260, '', 16, THEME.green);
-    this.cardCooler = text(scene, CARD.w / 2, 284, '', 13, THEME.dim);
-    this.keepButton = new Button(scene, CARD.w / 2, 318, 240, 48, 'Keep fishing', {
-      down: () => this.dismissResult(),
-    }, 20);
-    this.card = scene.add.container(CARD.x, CARD.y, [
-      cardBg, cardTitle, this.cardFish, this.cardName, this.cardRarity, this.cardInfo, this.cardNew, this.cardCooler, this.keepButton.root,
-    ]);
+    // Catch card
+    this.cardBg = scene.add.graphics();
+    this.cardFish = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132, 280);
+    const t = (y: number, size: number, color: string = THEME.ink) => text(scene, CARD.w / 2, y, '', size, color, wrap(300));
+    this.cardTexts = { top: t(28, 14, THEME.soft), name: title(scene, CARD.w / 2, 236, '', 26), rarity: t(266, 15), info: t(292, 17), badge: t(318, 15, THEME.good), fact: t(366, 15, THEME.soft) };
+    this.card = scene.add.container(CARD.x, CARD.y, [this.cardBg, this.cardFish, ...Object.values(this.cardTexts)]).setVisible(false);
 
-    // Short message for "It swam off" / "It got away"
-    const msgBg = scene.add.graphics();
-    drawPanel(msgBg, 0, 0, 300, 64);
-    this.msgText = text(scene, 150, 32, '', 20);
-    this.msg = scene.add.container(45, CONTENT_Y + 200, [msgBg, this.msgText]);
-
-    // Hold anywhere in the lower part of the screen to reel; sliding the thumb never releases
+    // Hold anywhere to reel; sliding the thumb never lets go
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      const ph = this.session.phase;
-      if (!this.root.visible || (ph !== 'bite' && ph !== 'reeling')) return;
-      if (p.y >= HOLD_ZONE_Y && p.y < CONTENT_BOTTOM) this.holdPointers.add(p);
+      if (!this.root.visible || app.modals.open || p.worldY < HOLD_Y || p.worldY > TAB_Y) return;
+      if (session.phase === 'bite') this.act();
+      if (session.phase === 'reeling') this.holds.add(p);
     });
 
-    // Reel UI
-    this.reelPanel = panel(scene, 20, 596, 350, 100);
-    this.reelGfx = scene.add.graphics();
-    this.reelHint = text(scene, W / 2, 608, 'Keep the needle in the green', 14);
-
-    this.action = new Button(scene, W / 2, 740, 290, 56, 'CAST', {
-      down: () => this.onActionDown(),
-    }, 22);
-
-    // order matters: statusPanel must sit below status text
     this.root = scene.add.container(0, 0, [
-      this.bg, this.line, rod, this.bobber, this.hooked, this.bangText,
-      statusPanel, this.status, this.card, this.msg, this.reelPanel, this.reelGfx, this.reelHint,
-      ...this.regionButtons.map((b) => b.root), this.action.root,
+      this.bg, this.shade, this.sky, ...this.glints, this.shadow, this.line, this.boat, this.bobber, this.bang,
+      placePanel, this.place, this.timeIcon, this.timeText, this.travel.root, this.card,
+      box, this.status, this.feel, this.sub, this.reel, this.action.root, this.keep.root, this.again.root,
     ]);
     this.render();
   }
 
-  private onActionDown(): void {
-    const s = this.session;
+  refresh(): void { this.render(); }
+
+  private act(): void {
+    const { session: s, app } = this;
     if (this.resultOpen) return;
-    if (s.canCast) {
-      if (this.core.canCast()) s.cast();
-    } else if (s.phase === 'bite') {
-      s.hook();
-    }
+    if (s.canCast && app.core.canCast()) this.cast();
+    else if (s.phase === 'bite' && s.hook()) app.audio.play('splash');
   }
 
-  /** Called every frame. */
-  update(dt: number): void {
-    this.time += dt;
-    for (const p of this.holdPointers) if (!p.isDown) this.holdPointers.delete(p);
-    this.holding = this.holdPointers.size > 0 && this.session.phase === 'reeling';
-    this.session.update(dt, this.holding);
-    if (this.session.phase === 'result' && this.prevPhase !== 'result') this.onResult();
-    if (this.session.phase !== 'result' && this.resultOpen) this.resultOpen = false;
-    this.prevPhase = this.session.phase;
-    if (this.resultOpen) {
-      this.resultAge += dt;
-      if (this.session.outcome !== 'caught' && this.resultAge >= MSG_SEC) this.dismissResult();
+  private cast(): void {
+    if (!this.session.cast()) return;
+    this.castAge = 0;
+    this.nibble = 0;
+    this.app.audio.play('cast');
+  }
+
+  private castAgain(): void {
+    if (this.resultAge < CARD_LOCK) return;
+    this.dismiss();
+    if (this.app.core.canCast()) this.cast();
+  }
+
+  private keepFish(): void {
+    const f = this.session.fish;
+    if (this.resultAge < CARD_LOCK || !f) return;
+    if (this.app.core.keep(f)) {
+      this.app.audio.play('splash');
+      this.app.toast(`${getSpecies(f.speciesId)!.name} moved into your aquarium`, fishSmallArt(f.speciesId));
     }
-    this.render();
+    this.dismiss();
+  }
+
+  update(dt: number): void {
+    const { session: s, app } = this;
+    this.time += dt;
+    this.castAge += dt;
+    for (const p of this.holds) if (!p.isDown) this.holds.delete(p);
+    this.holding = this.holds.size > 0 && s.phase === 'reeling';
+    const wasIn = this.inGreen;
+    const ev = s.update(app.modals.open && s.phase !== 'reeling' ? 0 : dt, this.holding);
+    if (ev === 'bite') { app.audio.play('bite'); navigator.vibrate?.(60); }
+    if (s.phase === 'reeling' && wasIn !== this.inGreen) app.audio.play('click');
+    if (s.phase === 'waiting') {
+      this.nibble -= dt;
+      if (this.nibble < -1.6 && Math.random() < dt * 0.9) { this.nibble = 0.35; app.audio.play('nibble'); }
+    }
+    if (s.phase === 'result' && this.prev !== 'result') this.onResult();
+    this.prev = s.phase;
+    if (this.resultOpen) {
+      if (s.outcome !== 'caught' && this.resultAge >= MSG_MS) this.dismiss();
+    }
+    if (this.root.visible) this.render();
+  }
+
+  private get inGreen(): boolean {
+    const s = this.session;
+    return Math.abs(s.needle - s.zoneCenter) <= s.zoneWidth / 2;
   }
 
   private onResult(): void {
-    const s = this.session;
+    const { session: s, app } = this;
     this.resultOpen = true;
-    this.resultAge = 0;
-    this.cardName_ = '';
-    if (s.outcome === 'caught' && s.fish) {
-      const res = this.core.addCatch(s.fish);
-      const sp = getSpecies(s.fish.speciesId);
-      if (sp) {
-        const rar = getRarity(sp.rarity);
-        this.cardName_ = sp.name;
-        this.cardFish.setTexture(fishArtId(sp.id));
-        this.cardName.setText(sp.name);
-        this.cardRarity.setText(rar.label.toUpperCase()).setColor(RARITY_COLOR[sp.rarity]);
-        this.cardInfo.setText(`${s.fish.sizeCm} cm  ·  ${priceFor(s.fish)} coins`);
-        this.cardNew.setText(res.newSpecies ? 'NEW SPECIES!' : res.newBest ? 'NEW BEST SIZE!' : '');
-        this.cardCooler.setText(`Sent to cooler (${this.core.coolerCount}/${COOLER_CAPACITY})`);
-      }
-    } else {
-      this.msgText.setText(s.outcome === 'lost' ? 'It swam off…' : 'It got away…');
+    this.resultAt = performance.now();
+    if (s.outcome !== 'caught' || !s.fish) { app.audio.play('lost'); return; }
+    const res = app.core.addCatch(s.fish, true); // saved before the card shows
+    const sp = getSpecies(s.fish.speciesId)!, legend = sp.rarity === 'legendary';
+    app.audio.play(legend ? 'legend' : s.fish.perfect ? 'perfect' : 'catch');
+    if (legend) navigator.vibrate?.([80, 60, 160]);
+    const c = this.cardTexts, canKeep = app.core.canKeep(s.fish);
+    drawPanel(this.cardBg.clear(), 0, 0, CARD.w, CARD.h, THEME.hex.paper, 24);
+    this.cardBg.fillStyle(RARITY_TINT[sp.rarity], 1).fillRoundedRect(12, 46, CARD.w - 24, 172, 16);
+    setArt(this.cardFish, fishArt(sp.id), 290);
+    c.top.setText(legend ? 'One of the six!' : 'You caught a fish');
+    fit(c.name.setText(sp.name), 310);
+    c.rarity.setText(getRarity(sp.rarity).label).setColor(RARITY_COLOR[sp.rarity]);
+    c.info.setText(`${s.fish.sizeCm} cm, sells for ${fmt(app.core.price(s.fish))} coins`);
+    c.badge.setText([res.newSpecies ? 'New species!' : res.newBest ? 'New biggest!' : '', s.fish.perfect ? 'Perfect catch: +25% price' : ''].filter(Boolean).join('   '));
+    c.fact.setText(sp.fact);
+    this.keep.setVisible(canKeep).setLabel('Keep in tank');
+    if (!app.calm()) {
+      this.card.setScale(0.9).setAlpha(0).setPosition(CARD.x + CARD.w * 0.05, CARD.y + 30);
+      app.scene.tweens.add({ targets: this.card, scale: 1, alpha: 1, x: CARD.x, y: CARD.y, duration: 240, ease: 'Back.easeOut' });
+      if (legend || res.newSpecies) this.burst(legend ? 26 : 10);
+    }
+    if (canKeep && !Object.keys(app.core.state.aquarium).length && app.core.state.stats.caught >= 3 && app.core.firstTime('keep')) app.toast('Keep one of each: every kind adds 1% to prices', 'ui.ic_aquarium');
+  }
+
+  private burst(n: number): void {
+    const { scene } = this.app;
+    for (let i = 0; i < n; i++) {
+      const s = art(scene, 'ui.sparkle', W / 2, CARD.y + 132, 16 + Math.random() * 20), a = Math.random() * Math.PI * 2, d = 110 + Math.random() * 130;
+      this.root.add(s);
+      scene.tweens.add({ targets: s, x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d, alpha: 0, angle: 180, duration: 900 + Math.random() * 700, ease: 'Cubic.easeOut', onComplete: () => s.destroy() });
     }
   }
 
-  /** Close the catch card / message. Only a fresh press on the button gets here (never a held reel press). */
-  dismissResult(): void {
+  /** Close the catch card or message; the shop may now sell the fish. */
+  dismiss(): void {
     if (!this.resultOpen) return;
     this.resultOpen = false;
+    this.app.core.release();
     this.render();
   }
 
-  /** Current status line and action-button label (for e2e). */
-  get hint(): { status: string; label: string; castEnabled: boolean; cardVisible: boolean; cardName: string } {
-    return {
-      status: this.status.text,
-      label: this.actionLabel,
-      castEnabled: this.actionEnabled,
-      cardVisible: this.card.visible,
-      cardName: this.cardName_,
-    };
+  private get resultAge(): number { return performance.now() - this.resultAt; }
+
+  onLeave(): void { this.dismiss(); }
+
+  private render(): void {
+    const { session: s, app } = this, { core } = app, st = core.state, region = getRegion(st.region);
+    if (st.region !== this.region) {
+      this.region = st.region;
+      setArt(this.bg, sceneArt(region.id));
+      this.moon.setPosition(...moonSpot(region.id));
+      fit(this.place.setText(region.name), 206);
+    }
+    const dark = region.dark ? 0 : darkness(st.clock);
+    this.shade.setAlpha(dark * 0.5);
+    this.sky.setAlpha(dark);
+    const night = isNight(st.clock);
+    setArt(this.timeIcon, core.night ? 'ui.ic_moon' : 'ui.ic_sun', 16);
+    this.timeText.setText(region.dark ? 'Always night down here' : `${night ? 'Night' : 'Day'}, ${mmss(untilChange(st.clock))} left`);
+    this.travel.setEnabled(s.canCast);
+
+    // water, boat, rod
+    const calm = app.calm(), t = calm ? 0 : this.time;
+    this.glints.forEach((g, i) => g.setAlpha(calm ? 0.35 : Math.max(0, Math.sin(this.time * 0.9 + i * 1.7)) * 0.75));
+    const by = BOAT.y + Math.sin(t * 1.3) * 3;
+    this.boat.setPosition(BOAT.x, by).setAngle(Math.sin(t * 1.1) * 1.2);
+    const out = s.phase === 'waiting' || s.phase === 'bite' || s.phase === 'reeling', reeling = s.phase === 'reeling';
+    const k = 200 / 240, hx = BOAT.x + ANGLER_HAND.x * k, hy = by + ANGLER_HAND.y * k;
+    const bend = reeling ? 24 + (this.holding ? 16 : 0) + Math.sin(t * 13) * 2 : s.phase === 'bite' ? 16 : 0;
+    const tip = { x: hx + 62 + bend * 0.5, y: hy - 108 + bend * 1.3 };
+    this.line.clear();
+    new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(hx - 8, hy + 12), new Phaser.Math.Vector2(hx + 30, hy - 74), new Phaser.Math.Vector2(tip.x, tip.y)).draw(this.line.lineStyle(4, 0x6e4e34, 1), 18);
+
+    this.bobber.setVisible(out);
+    this.bang.setVisible(s.phase === 'bite');
+    this.shadow.setVisible(reeling && !!s.fish);
+    if (out) {
+      const fly = calm ? 1 : Math.min(1, this.castAge / 0.35);
+      let x = tip.x + (BOBBER.x - tip.x) * fly, y = tip.y + (BOBBER.y - tip.y) * fly - Math.sin(fly * Math.PI) * 60 + (fly === 1 ? Math.sin(t * 2.2) * 2 : 0);
+      if (s.phase === 'waiting' && this.nibble > 0) y += Math.sin(this.nibble * 18) * 5;
+      if (s.phase === 'bite') y += 12 + Math.sin(this.time * 34) * 4;
+      if (reeling && s.fish) {
+        x += Math.sin(t * 2.4) * 34;
+        y += 10;
+        const sp = getSpecies(s.fish.speciesId)!, size = 70 + Math.min(80, Math.sqrt(sp.avgSizeCm) * 6);
+        setArt(this.shadow, fishSmallArt(sp.id), size).setPosition(x + 6, y + 46).setFlipX(Math.cos(t * 2.4) > 0).setTintFill(THEME.hex.silhouette).setAlpha(0.55);
+      }
+      this.bobber.setPosition(x, y);
+      this.bang.setPosition(x, y - 48 + Math.sin(this.time * 16) * 3);
+      new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(tip.x, tip.y), new Phaser.Math.Vector2((tip.x + x) / 2, (tip.y + y) / 2 + (reeling ? 0 : 34)), new Phaser.Math.Vector2(x, y - 12)).draw(this.line.lineStyle(1.4, 0xffffff, 0.9), 16);
+      if (fly === 1) for (let i = 0; i < 2; i++) {
+        const r = ((t * 0.5 + i * 0.5) % 1);
+        this.line.lineStyle(1.6, 0xffffff, (1 - r) * 0.6).strokeEllipse(x, y + 10, 24 + r * 44, 7 + r * 12);
+      }
+    }
+
+    this.renderPanel();
   }
 
-  /** Reel numbers (for e2e). */
-  get reel(): { needle: number; meter: number; velocity: number; grace: boolean } {
+  private renderPanel(): void {
+    const { session: s, app } = this, { core } = app;
+    const caught = this.resultOpen && s.outcome === 'caught', reeling = s.phase === 'reeling', full = !core.canCast();
+    let head = 'Ready to cast', sub = '', label = 'Cast', on = true;
+    if (this.resultOpen && !caught) { head = s.outcome === 'lost' ? 'It swam off' : 'Too late, it got away'; sub = 'No harm done. Cast again.'; on = false; }
+    else if (caught) { head = 'Nice catch!'; sub = full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
+    else if (s.phase === 'waiting') { head = 'Waiting for a bite'; sub = 'When the bobber dives, tap anywhere.'; label = 'Wait for it…'; on = false; }
+    else if (s.phase === 'bite') { head = 'A bite!'; sub = 'Tap now!'; label = 'Hook it!'; }
+    else if (reeling) { head = s.inGrace ? 'Get ready' : s.tired ? 'It is getting tired' : 'Keep the marker in the green'; label = s.inGrace ? 'Get ready…' : 'Hold to reel'; }
+    else if (full) { head = 'The cooler is full'; sub = 'The shop sells a fish every few seconds. A bigger cooler or a faster counter helps.'; label = 'Cooler full'; on = false; }
+    else sub = this.idleHint();
+    this.status.setText(head);
+    fit(this.status, reeling ? 226 : 322);
+    this.sub.setText(sub).setVisible(!reeling);
+    const sp = reeling && s.fish ? getSpecies(s.fish.speciesId)! : null;
+    this.feel.setVisible(!!sp);
+    if (sp) this.feel.setText(`Feels ${getRarity(sp.rarity).label}`).setColor(RARITY_COLOR[sp.rarity]);
+    this.action.setLabel(label).setEnabled(on).setVisible(!caught);
+    this.card.setVisible(caught);
+    this.again.setVisible(caught).setLabel(full ? 'OK' : 'Cast again');
+    if (!caught) this.keep.setVisible(false);
+    const two = caught && this.keep.root.visible;
+    this.again.root.setX(two ? 279 : W / 2);
+
+    this.reel.clear().setVisible(reeling);
+    if (reeling) {
+      const g = this.reel, { hex } = THEME;
+      g.fillStyle(hex.slot, 1).fillRoundedRect(TRACK.x, TRACK.y, TRACK.w, TRACK.h, 10);
+      const zw = s.zoneWidth * TRACK.w, zx = TRACK.x + (s.zoneCenter - s.zoneWidth / 2) * TRACK.w;
+      g.fillStyle(this.inGreen ? hex.green : 0xb9cfae, 1).fillRoundedRect(zx, TRACK.y, zw, TRACK.h, Math.min(10, zw / 2));
+      g.fillStyle(hex.ink, 1).fillRoundedRect(TRACK.x + s.needle * (TRACK.w - 6), TRACK.y - 5, 6, TRACK.h + 10, 3);
+      drawBar(g, TRACK.x, TRACK.y + 28, TRACK.w, 8, s.meter, s.perfect ? hex.gold : hex.accent);
+    }
+  }
+
+  private idleHint(): string {
+    const { core } = this.app, st = core.state, region = getRegion(st.region);
+    if (st.stats.caught === 0) return 'Tap Cast. When the bobber dives, tap, then hold to reel.';
+    const want = st.requests.find((r) => getSpecies(r.speciesId)!.region === region.id);
+    if (want) return `Someone at the shop is hoping for ${getSpecies(want.speciesId)!.name}.`;
+    const all = speciesInRegion(region.id).filter((f) => f.rarity !== 'legendary'), left = all.filter((f) => !st.dex[f.id]);
+    if (left.length) {
+      const other = left.every((f) => f.when && !region.dark && (f.when === 'night') !== core.night);
+      return `${all.length - left.length} of ${all.length} fish found here.${other ? ` The rest bite ${core.night ? 'by day' : 'at night'}.` : ''}`;
+    }
+    const legend = speciesInRegion(region.id).find((f) => f.rarity === 'legendary')!;
+    if (!st.dex[legend.id]) return core.legendChance(region.id) > 0 ? 'Something legendary is near. Keep casting.' : `The legend here only shows itself ${legend.when === 'night' ? 'at night' : 'by day'}.`;
+    return 'Every fish here is in your logbook.';
+  }
+
+  /** What the player sees now (for end-to-end tests). */
+  get hint() {
     const s = this.session;
-    return { needle: s.needle, meter: s.meter, velocity: s.velocity, grace: s.inGrace };
+    return { status: this.status.text, sub: this.sub.text, label: this.action.label.text, castEnabled: this.action.isEnabled && s.canCast && !this.resultOpen, cardVisible: this.card.visible, cardName: this.cardTexts.name.text, canKeep: this.keep.root.visible, needle: s.needle, zone: s.zoneCenter, meter: s.meter, grace: s.inGrace };
   }
 
-  forceBite(): boolean { return this.session.forceBite(); }
   forceCatch(): boolean {
     if (!this.session.forceCatch()) return false;
-    // handle the result right away (not on the next frame) so callers see a consistent state
-    this.prevPhase = 'result';
+    this.prev = 'result';
     this.onResult();
     this.render();
     return true;
-  }
-
-  private render(): void {
-    const s = this.session;
-    const region = this.core.state.region;
-    if (region !== this.lastRegion) {
-      this.lastRegion = region;
-      this.bg.setTexture(sceneArtId(region));
-    }
-    this.regionButtons.forEach((b, i) => {
-      b.setSelected(REGIONS[i].id === region);
-      b.setEnabled(s.canCast);
-    });
-
-    const coolerFull = !this.core.canCast();
-    // status + action button
-    let msg = '';
-    let label = 'CAST';
-    let enabled = true;
-    switch (s.phase) {
-      case 'idle':
-      case 'result': {
-        if (this.resultOpen) {
-          msg = s.outcome === 'caught' ? 'Nice catch!' : s.outcome === 'lost' ? 'It swam off.' : 'It got away.';
-          enabled = false;
-        } else {
-          msg = 'Tap CAST to start fishing';
-          if (coolerFull) {
-            msg = `Cooler full (${COOLER_CAPACITY}/${COOLER_CAPACITY}) — visit the Shop tab!`;
-            label = 'COOLER FULL';
-            enabled = false;
-          }
-        }
-        break;
-      }
-      case 'waiting': msg = 'Waiting for a bite…'; label = 'WAITING…'; enabled = false; break;
-      case 'bite': msg = 'BITE! Tap now!'; label = 'HOOK IT!'; break;
-      case 'reeling':
-        msg = s.inGrace ? 'Get ready…' : 'Hold to reel!';
-        label = s.inGrace ? 'GET READY…' : 'HOLD TO REEL';
-        break;
-    }
-    this.status.setText(msg);
-    this.action.setLabel(label);
-    this.action.setEnabled(enabled);
-    this.action.setSelected(this.holding);
-    this.action.root.setVisible(!this.resultOpen);
-    this.actionLabel = label;
-    this.actionEnabled = enabled;
-
-    // bobber, line, hooked fish
-    const showBobber = s.phase === 'waiting' || s.phase === 'bite' || s.phase === 'reeling';
-    this.bobber.setVisible(showBobber);
-    this.line.clear();
-    this.bangText.setVisible(s.phase === 'bite');
-    this.hooked.setVisible(s.phase === 'reeling' && !!s.fish);
-    if (showBobber) {
-      let bx = BOBBER.x;
-      let by = BOBBER.y + Math.sin(this.time * 2) * 2;
-      if (s.phase === 'bite') by = BOBBER.y + 10 + Math.sin(this.time * 40) * 4;
-      if (s.phase === 'reeling') {
-        bx += Math.sin(this.time * 3.2) * 40;
-        by += 8;
-        this.hooked.setPosition(bx, by + 52).setFlipX(Math.cos(this.time * 3.2) > 0);
-        this.hooked.setTintFill(THEME.hex.silhouette);
-      }
-      this.bobber.setPosition(bx, by);
-      this.bangText.setY(BOBBER.y - 50 + Math.sin(this.time * 18) * 3);
-      this.line.lineStyle(2, THEME.hex.cream, 0.9).lineBetween(ROD_TIP.x, ROD_TIP.y, bx, by - 14);
-    }
-
-    // result card
-    const showCard = this.resultOpen && s.outcome === 'caught';
-    this.card.setVisible(showCard);
-    this.keepButton.setEnabled(this.resultAge >= CARD_LOCK_SEC);
-    this.msg.setVisible(this.resultOpen && s.outcome !== 'caught');
-
-    // reel UI
-    const reeling = s.phase === 'reeling';
-    this.reelPanel.setVisible(reeling);
-    this.reelHint.setVisible(reeling);
-    this.reelGfx.clear().setVisible(reeling);
-    if (reeling) {
-      this.reelHint.setText(s.inGrace ? 'Get ready…' : 'Hold anywhere to reel');
-      this.drawReel();
-    }
-  }
-
-  private drawReel(): void {
-    const s = this.session;
-    const g = this.reelGfx;
-    g.fillStyle(THEME.hex.shadow, 1).fillRect(TRACK.x, TRACK.y, TRACK.w, TRACK.h);
-    const zx = TRACK.x + (s.zoneCenter - s.zoneWidth / 2) * TRACK.w;
-    g.fillStyle(THEME.hex.green, 1).fillRect(zx, TRACK.y + 2, s.zoneWidth * TRACK.w, TRACK.h - 4);
-    const nx = TRACK.x + s.needle * TRACK.w;
-    g.fillStyle(THEME.hex.shadow, 1).fillRect(nx - 3, TRACK.y - 6, 6, TRACK.h + 12);
-    g.fillStyle(THEME.hex.accent, 1).fillRect(nx - 2, TRACK.y - 5, 4, TRACK.h + 10);
-    g.fillStyle(THEME.hex.shadow, 1).fillRect(METER.x, METER.y, METER.w, METER.h);
-    g.fillStyle(THEME.hex.cream, 1).fillRect(METER.x + 2, METER.y + 2, (METER.w - 4) * s.meter, METER.h - 4);
   }
 }

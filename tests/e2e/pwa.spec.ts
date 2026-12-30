@@ -11,7 +11,7 @@ test('manifest is valid and icons load under the sub-path', async ({ page, reque
   const m = await res.json();
   expect(m).toMatchObject({
     name: 'Catch & Sell', short_name: 'Catch & Sell', display: 'standalone', orientation: 'portrait',
-    start_url: './', scope: './', background_color: '#24324A', theme_color: '#24324A',
+    start_url: './', scope: './', background_color: '#EFE3CC', theme_color: '#EFE3CC',
   });
   expect(m.icons.length).toBeGreaterThanOrEqual(3);
   const iconUrls = [...m.icons.map((i: { src: string }) => new URL(i.src, manifestUrl).href)];

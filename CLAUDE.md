@@ -3,7 +3,7 @@
 Follows **dev-sop v2.8, lite**: one session plans, builds and checks. Three files hold the rules: this one, `ROADMAP.md` (state and plan) and `docs/security.md`; `docs/checker.md` is read only for a check. If a rule here conflicts with a request, ask the owner.
 
 ## What this is
-A cozy phone game: catch fish from around the world, then sell them automatically in your own fish shop. Coins buy rod and boat upgrades. Design: `docs/GAME_DESIGN.md`.
+A cozy phone game: catch fish from around the world, then sell them automatically in your own fish shop. Coins buy boats and gear; the goal is to land six legendary fish. Design: `docs/GAME_DESIGN.md`.
 Live: https://andrehiu.github.io/Catch-and-sell/ (capitals matter). Live branch: `main`. Every push to it deploys, except docs-only changes.
 
 **Stack:** Phaser 3 (latest stable 3.x, exact version pinned) + TypeScript + Vite. Vitest for game logic, Playwright for end-to-end checks at phone size. It runs in a phone browser; store wrapping (Capacitor) comes later, don't add it yet.
@@ -45,10 +45,9 @@ npm run live     # is the live page up, and is it this commit? (after a docs-onl
 
 ## Product rules (owner decisions, don't change without asking)
 1. **Phone first.** Design for portrait 390×844 CSS px. Touch targets ≥ 44 px. Scale to fit other phone sizes.
-2. **Art is swappable.** The prototype uses pixel art (style B); the final game will use a painted storybook style (style D).
+2. **Art is swappable.** Painted storybook (style D).
    - All visuals load through one art manifest (`src/art/manifest.ts`) keyed by id (`fish.giant_trevally`, `scene.coral_bay`, `ui.coin` …).
    - Game logic never references image files, colours of art, or sprite sizes directly.
-   - Placeholder pixel art may be generated in code or committed as small PNGs under `public/art/pixel/`.
 3. **Logic is separate from scenes.** Economy, rarity rolls, cooler, auto-sell, upgrades and saving live in `src/game/` as plain TypeScript with no Phaser imports, so they are unit-testable.
 4. **Data-driven content.** Fish, regions and upgrades are defined in data files (`src/data/*.ts`), not hard-coded in scenes.
 5. **Randomness is seedable** (pass an RNG in) so tests are deterministic.
@@ -56,10 +55,10 @@ npm run live     # is the live page up, and is it this commit? (after a docs-onl
 7. **Debug mode**: `?debug=1` in the URL speeds up timers and allows forcing a bite, so e2e tests run fast. Never on by default.
 8. **Saved data must survive updates.** Never rename or reshape `catchandsell.save.v1` without a migration.
 
-## Style B (prototype) palette
-Pixel font: Pixelify Sans. Panels: navy `#24324A`, cream border/text `#FFF3D6`, hard drop shadow `#111827`.
-Accent orange `#E0663C`. Sea `#2F8AA0`. Rarity colours (also always shown as text):
-Common `#B8C2CC`, Uncommon `#6BCB77`, Rare `#5AA9E6`, Epic `#B48CF2`, Legendary `#F5B93A`.
+## Style D (painted storybook) palette
+Colours, fonts and sizes live in `THEME` (`src/art/manifest.ts`); don't repeat them in views. Paper cream, brown ink, one terracotta accent for the main action on each screen.
+Serif titles, rounded sans for everything else, body text ≥ 13 px. Rarity is always text as well as colour.
+Pictures are drawn by code in `art/` and baked with `npm run art`; never edit `public/art/` by hand. Look at `node art/sheet.mjs` after changing one.
 
 ## Privacy and security
 - Security level: **offline** (`security.json`). A trigger in `docs/security.md` (new host, package, key, personal data, public access, looser check) stops the work until the owner has seen the warning there and said yes.

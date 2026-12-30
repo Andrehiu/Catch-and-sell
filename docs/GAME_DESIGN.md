@@ -1,76 +1,54 @@
-# Catch & Sell — game design
+# Catch & Sell: game design (v1.0)
 
 ## Pitch
-A relaxed, cozy phone game. Fish at spots around the world, fill your cooler, and your little shop sells the catch
-automatically. Spend coins on better rods and boats to reach new waters and rarer fish. No fail states, no timers that punish you.
+A relaxed phone game. Grandma left you her fish shop, a rowboat and a logbook with six empty pages: the legendary fish she saw and never landed.
+Fish six waters, let the shop sell the catch, buy better gear, and fill the book. Nothing is ever lost and no timer punishes you.
 
-## Core loop
-1. **Fish** — cast, wait for a bite, hook it, reel it in.
-2. **Cooler** — caught fish go into the cooler (capacity 10 at start).
-3. **Shop** — the stall sells fish from the cooler automatically, one at a time, with a small animation
-   (customer walks up, fish slides across the counter, coin pops up).
-4. **Upgrade** — coins buy rods (better odds, easier reeling) and boats (new regions). *(v0.2)*
+## Loop
+1. **Fish:** cast, wait, tap on the bite, hold to reel.
+2. **Decide:** send the catch to the shop, or keep the first good one of each kind in the aquarium.
+3. **Shop:** sells the oldest fish in the cooler by itself, also while the game is closed. Customers leave requests for a bonus.
+4. **Harbour:** coins buy six upgrade lines. Each boat opens the next water.
+5. **Legend:** find a water's five ordinary fish and Grandma's letter tells you when its legend bites. Land all six to end the story; the shop stays open.
 
-The player can switch between Fish, Shop, Upgrades and Fishdex **at any time** using the bottom tabs.
-Selling continues in the background while the app is open, whichever tab is showing.
+Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, customers, letters, goals) and `src/game/config.ts`.
 
 ## Fishing
-- **Cast**: tap the Cast button. The bobber lands; wait 2–6 s (random).
-- **Bite**: the bobber dips and "Bite!" shows. Tap within 1.2 s to hook. Missing it is fine — just cast again.
-- **Reel**: hold the button to push the needle right, release to let it drift left. Keep the needle in the green zone
-  to fill the catch meter; outside the zone the meter slowly drains. Full meter = caught. The fish never "escapes"
-  for good — if the meter hits zero the fish swims off and you simply cast again (cozy, no punishment).
-- Harder rarities: narrower green zone and a needle that wobbles more.
-- Cooler full → Cast is disabled with a hint to visit the shop.
+- **Bite:** 1.5 s to tap, anywhere on the screen. Missing costs nothing.
+- **Reel:** hold pushes the marker right, letting go lets it drift left. In the green the meter fills, outside it drains slowly. An empty meter means the fish swims off.
+- **Fight styles:** steady, darter (quick zone), heavy (sluggish marker), glider (long slow sweeps). Shown in the logbook after the first catch.
+- **Tiring:** after 12 s the green zone grows, so no fight lasts forever.
+- **Perfect catch:** the marker (almost) never leaves the green. +25% price.
+- **Day and night:** 3 min day, 2 min night, play time only. Some fish bite only by day or only at night. The Midnight Trench is always dark.
 
 ## Rarity
-| Rarity | Base chance | Base price range (coins) | Reel difficulty |
+Common 60%, Uncommon 25%, Rare 10%, Epic 4% before the rod's luck. Legends are outside this table: they bite only once a water's other five are found, in the right part of the day, with a chance that rises on every catch until it is landed.
+Rarity is always shown as text and colour. Price = base price × size × water × sign × aquarium bonus (+1% per kind kept).
+
+## Waters
+| Water | Boat | Price | Legend |
 |---|---|---|---|
-| Common | 60% | 8–20 | easy |
-| Uncommon | 25% | 30–60 | easy+ |
-| Rare | 10% | 100–180 | medium |
-| Epic | 4% | 350–600 | hard |
-| Legendary | 1% | 1,200–2,000 | hardest |
+| Coral Bay, Southeast Asia | Rowboat (start) | ×1 | Old Lantern |
+| North Atlantic | Skiff | ×1.8 | The Foghorn Cod |
+| Amazon River | Riverboat | ×3 | The Sun Discus |
+| Frozen Fjord, Arctic | Icebreaker | ×5 | The Aurora King |
+| Sakura Coast, Japan | Cruiser | ×8 | The Blossom Koi |
+| Midnight Trench, deep Pacific | Submersible | ×12 | The Star Swallower |
 
-Each caught fish gets a random size (±20% of its average). Sell price = base price × size factor, rounded.
-Rarity is always shown as **text and colour** (never colour only).
+The 30 ordinary fish are real and so are their facts. The six legends are made up.
 
-## Regions and fish (world-wide)
-Each region has its own fish list. v0.1 ships 3 regions; more come with boat upgrades.
+## People
+Six regulars, up to three requests at a time. A request fills as those fish sell. Each one filled gives a heart; hearts open their story at 1, 4 and 9.
 
-| Region | Fish (rarity) |
-|---|---|
-| Coral Bay — Southeast Asia | Yellowstripe Scad (Common), Mangrove Jack (Uncommon), Giant Trevally (Rare) |
-| North Atlantic | Atlantic Mackerel (Common), Atlantic Cod (Uncommon), Atlantic Salmon (Rare) |
-| Amazon River | Red-bellied Piranha (Common), Arapaima (Epic) |
-
-Later candidates: Mahi-mahi (Pacific), Arctic Char (Arctic), Bluefin Tuna, Oarfish, Coelacanth (Indian Ocean, Legendary),
-Golden Arowana (Southeast Asia, Legendary).
-
-If a region has no fish of a rolled rarity, roll down to the next lower rarity it has.
-
-## Shop (auto-sell)
-- Sells one fish every 4 s (debug mode: 0.5 s) while the cooler has fish.
-- Sells the oldest fish first.
-- Shop tab shows: the stall, the current customer, the fish being sold, a coin pop with the amount,
-  today's total, and the cooler contents.
-- Later upgrades (not v0.1): bigger display (sell 2 at once), faster customers, price boosts.
-
-## Upgrades (v0.2)
-- **Rods**: Bamboo (start) → Fiberglass → Carbon → Legend. Each raises rare+ odds and widens the green zone.
-- **Boats**: Rowboat (start: Coral Bay) → Skiff (North Atlantic) → Trawler (Amazon River) → Research Vessel (deep sea, later).
-- In v0.1 all three regions are open for testing; v0.2 locks them behind boats.
-
-## Fishdex
-A collection book: every species, grouped by region, showing rarity, number caught and best size.
-Uncaught species show as a dark silhouette with "???".
+## Pacing
+A bot that never misses reaches the boats at about 6, 25, 55, 90 and 170 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
 
 ## Saving
-Progress is saved on the phone (browser localStorage): coins, cooler, Fishdex, owned upgrades, current region, settings.
-Save after every change. No accounts or cloud saves for now.
+On the phone only (`localStorage`), after every change. A save from before v1.0 is copied once to `catchandsell.save.v1.before-1.0`.
 
-## Art direction
-- **Prototype: pixel art (style B).** Cheap to make, easy to keep consistent.
-- **Final: painted storybook (style D).** Soft watercolour shapes, paper texture, serif headings.
-- Mockups of both: https://claude.ai/artifact/9wv4PWudkU7r66xyBJxRaB
-- Because the final art differs, every visual goes through the art manifest (see `CLAUDE.md`).
+## Look and sound
+Painted storybook (style D): watercolour scenes, paper cards, serif titles. All art is drawn by code in `art/` and baked to `public/art/` with `npm run art`.
+Sound and music are generated while playing (`src/audio/audio.ts`), so there are no sound files and nothing to license.
+
+## Later
+Store wrapping (Capacitor), Fraunces and Nunito fonts (a new package, needs the owner's yes), diving mode.

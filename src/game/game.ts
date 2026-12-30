@@ -1,12 +1,22 @@
-import { getSpecies } from '../data/fish';
-import type { RegionId } from '../data/regions';
+import { CUSTOMERS, STORY_HEARTS } from '../data/customers';
+import { getSpecies, legendOf, speciesInRegion } from '../data/fish';
+import { GOALS, type GoalDef } from '../data/goals';
+import { LETTERS, type LetterDef } from '../data/letters';
+import { REGIONS, getRegion, type RegionId } from '../data/regions';
+import { AQUARIUM_BONUS, ROD_ZONE, getUpgrade, type UpgradeId, type UpgradeTier } from '../data/upgrades';
 import type { GameConfig } from './config';
-import { priceFor, type CaughtFish } from './fish';
-import { COOLER_CAPACITY, createDefaultState, localDateKey, type GameState } from './state';
+import { isNight } from './daytime';
+import { priceFor, rollCatch, type CaughtFish } from './fish';
+import { metricValue } from './goals';
+import { bitesNow, type RollOptions } from './rarity';
+import { pickOne, type Rng } from './rng';
+import { createDefaultState, localDateKey, type FishRequest, type GameState } from './state';
 
 export interface Sale {
   fish: CaughtFish;
   price: number;
+  /** Set when this sale finished a customer's request. */
+  finished?: FishRequest;
 }
 
 export interface CatchResult {
@@ -15,18 +25,35 @@ export interface CatchResult {
   newBest: boolean;
 }
 
-/** Core game rules: cooler, Fishdex, auto-sell, coins. No Phaser, no rendering. */
+export type GameEvent =
+  | { type: 'goal'; goal: GoalDef }
+  | { type: 'letter'; letter: LetterDef }
+  | { type: 'request'; request: FishRequest }
+  | { type: 'story'; customer: string };
+
+export const MAX_REQUESTS = 3;
+export const REQUEST_EVERY_SEC = 45;
+/** Sales while away stop counting after this long (the cooler empties well before that). */
+const MAX_AWAY_SEC = 24 * 3600;
+
+/** Core game rules. No Phaser, no rendering. */
 export class Game {
   state: GameState;
   private shopTimer = 0;
   private listeners: Array<() => void> = [];
+  private events: GameEvent[] = [];
+  /** The fish on the open catch card: the shop doesn't sell it while the player decides. */
+  private held: CaughtFish | null = null;
 
   constructor(
     private readonly config: GameConfig,
     state?: GameState,
     private readonly clock: () => Date = () => new Date(),
+    private readonly rng: Rng = Math.random,
   ) {
     this.state = state ?? createDefaultState(clock());
+    if (!this.regionOpen(this.state.region)) this.state.region = REGIONS[0].id;
+    this.checkProgress();
   }
 
   onChange(fn: () => void): void {
@@ -34,77 +61,300 @@ export class Game {
   }
 
   private emit(): void {
+    this.checkProgress();
+    this.state.lastSeen = this.clock().getTime();
     for (const fn of this.listeners) fn();
   }
 
+  /** Things to tell the player about, oldest first. Clears the list. */
+  takeEvents(): GameEvent[] {
+    return this.events.splice(0);
+  }
+
+  // ---- upgrades ----
+  tier(id: UpgradeId): number {
+    return Math.min(this.state.upgrades[id] ?? 0, getUpgrade(id).tiers.length - 1);
+  }
+
+  value(id: UpgradeId): number {
+    return getUpgrade(id).tiers[this.tier(id)].value;
+  }
+
+  nextTier(id: UpgradeId): UpgradeTier | null {
+    return getUpgrade(id).tiers[this.tier(id) + 1] ?? null;
+  }
+
+  canBuy(id: UpgradeId): boolean {
+    const next = this.nextTier(id);
+    return !!next && this.state.coins >= next.cost;
+  }
+
+  buy(id: UpgradeId): boolean {
+    const next = this.nextTier(id);
+    if (!next || this.state.coins < next.cost) return false;
+    this.state.coins -= next.cost;
+    this.state.upgrades[id] = this.tier(id) + 1;
+    this.emit();
+    return true;
+  }
+
+  get coolerCapacity(): number { return this.value('cooler'); }
+  get sellIntervalSec(): number { return this.value('counter') * this.config.sellFactor; }
+  get biteFactor(): number { return this.value('bait'); }
+  get zoneFactor(): number { return ROD_ZONE[this.tier('rod')]; }
+  get aquariumBonus(): number { return Object.keys(this.state.aquarium).length * AQUARIUM_BONUS; }
+  get priceFactor(): number { return this.value('sign') * (1 + this.aquariumBonus); }
+
+  price(fish: CaughtFish): number {
+    return priceFor(fish, this.priceFactor);
+  }
+
+  // ---- regions and time ----
+  regionOpen(region: RegionId): boolean {
+    return REGIONS.findIndex((r) => r.id === region) <= this.tier('boat');
+  }
+
+  setRegion(region: RegionId): boolean {
+    if (this.state.region === region || !this.regionOpen(region)) return false;
+    this.state.region = region;
+    this.emit();
+    return true;
+  }
+
+  get night(): boolean {
+    return !!getRegion(this.state.region).dark || isNight(this.state.clock);
+  }
+
+  /** Every ordinary species of the region caught: its legend starts to bite. */
+  rumourHeard(region: RegionId): boolean {
+    return speciesInRegion(region).every((f) => f.rarity === 'legendary' || !!this.state.dex[f.id]);
+  }
+
+  /** 1%, plus 0.6% for every catch there that wasn't it. After the first one: a steady 2%. */
+  legendChance(region: RegionId): number {
+    const legend = legendOf(region);
+    if (!this.rumourHeard(region) || !bitesNow(legend, this.night)) return 0;
+    if (this.state.dex[legend.id]) return 0.02;
+    return Math.min(1, 0.01 + 0.006 * (this.state.legendPity[region] ?? 0));
+  }
+
+  rollOptions(): RollOptions {
+    return { luck: this.value('rod'), night: this.night, legendChance: this.legendChance(this.state.region) };
+  }
+
+  rollFish(rng: Rng = this.rng): CaughtFish {
+    return rollCatch(rng, this.state.region, this.rollOptions());
+  }
+
+  // ---- cooler and logbook ----
   get coolerCount(): number {
     return this.state.cooler.length;
   }
 
   get coolerFull(): boolean {
-    return this.state.cooler.length >= COOLER_CAPACITY;
+    return this.state.cooler.length >= this.coolerCapacity;
   }
 
   canCast(): boolean {
     return !this.coolerFull;
   }
 
-  setRegion(region: RegionId): void {
-    if (this.state.region === region) return;
-    this.state.region = region;
+  /** Put a caught fish in the cooler and record it. With hold, it isn't sold until release() or keep(). */
+  addCatch(fish: CaughtFish, hold = false): CatchResult {
+    const sp = getSpecies(fish.speciesId);
+    if (this.coolerFull || !sp) return { added: false, newSpecies: false, newBest: false };
+    const s = this.state;
+    const pityBefore = this.legendChance(sp.region) > 0 && !s.dex[legendOf(sp.region).id];
+    s.cooler.push(fish);
+    if (hold) this.held = fish;
+    const prev = s.dex[fish.speciesId];
+    s.dex[fish.speciesId] = { count: (prev?.count ?? 0) + 1, bestSizeCm: Math.max(prev?.bestSizeCm ?? 0, fish.sizeCm) };
+    s.stats.caught++;
+    if (fish.perfect) s.stats.perfect++;
+    if (isNight(s.clock) || getRegion(sp.region).dark) s.stats.nightCaught++;
+    if (sp.rarity === 'rare' || sp.rarity === 'epic' || sp.rarity === 'legendary') s.stats.rareCaught++;
+    if (pityBefore && sp.rarity !== 'legendary') s.legendPity[sp.region] = (s.legendPity[sp.region] ?? 0) + 1;
     this.emit();
+    return { added: true, newSpecies: !prev, newBest: !!prev && fish.sizeCm > prev.bestSizeCm };
   }
 
-  /** Put a caught fish in the cooler and record it in the Fishdex. */
-  addCatch(fish: CaughtFish): CatchResult {
-    if (this.coolerFull || !getSpecies(fish.speciesId)) return { added: false, newSpecies: false, newBest: false };
-    this.state.cooler.push(fish);
-    const prev = this.state.dex[fish.speciesId];
-    const newSpecies = !prev;
-    const newBest = !!prev && fish.sizeCm > prev.bestSizeCm;
-    this.state.dex[fish.speciesId] = {
-      count: (prev?.count ?? 0) + 1,
-      bestSizeCm: Math.max(prev?.bestSizeCm ?? 0, fish.sizeCm),
-    };
-    this.emit();
-    return { added: true, newSpecies, newBest };
+  /** The player closed the catch card: the shop may sell the fish. */
+  release(): void {
+    this.held = null;
   }
 
-  /** Sell the oldest fish in the cooler. */
+  /** Can the fish on the card go to the aquarium? One of each species; a bigger one replaces a smaller one. */
+  canKeep(fish: CaughtFish): boolean {
+    return this.state.cooler.includes(fish) && fish.sizeCm > (this.state.aquarium[fish.speciesId] ?? 0);
+  }
+
+  keep(fish: CaughtFish): boolean {
+    if (!this.canKeep(fish)) return false;
+    const s = this.state;
+    s.cooler.splice(s.cooler.indexOf(fish), 1);
+    s.aquarium[fish.speciesId] = fish.sizeCm;
+    this.held = null;
+    this.emit();
+    return true;
+  }
+
+  // ---- shop ----
+  /** Sell the oldest fish in the cooler (never the one on the catch card). */
   sellOldest(): Sale | null {
-    const fish = this.state.cooler.shift();
-    if (!fish) return null;
-    const price = priceFor(fish);
-    this.state.coins += price;
-    const key = localDateKey(this.clock());
-    if (this.state.today.date !== key) this.state.today = { date: key, coins: 0 };
-    this.state.today.coins += price;
+    const s = this.state;
+    const i = s.cooler.findIndex((f) => f !== this.held);
+    if (i < 0) return null;
+    const [fish] = s.cooler.splice(i, 1);
+    const price = this.price(fish);
+    this.earn(price);
+    s.stats.sold++;
+    const sale: Sale = { fish, price };
+    const req = s.requests.find((r) => r.speciesId === fish.speciesId);
+    if (req && ++req.have >= req.need) {
+      s.requests.splice(s.requests.indexOf(req), 1);
+      this.earn(req.bonus);
+      s.stats.requests++;
+      const hearts = (s.friends[req.customer] = (s.friends[req.customer] ?? 0) + 1);
+      if ((STORY_HEARTS as readonly number[]).includes(hearts)) this.events.push({ type: 'story', customer: req.customer });
+      sale.finished = req;
+    }
     this.emit();
-    return { fish, price };
+    return sale;
   }
 
-  /**
-   * Advance the shop clock. Sells one fish per interval while the cooler has fish;
-   * the timer only runs while there is something to sell.
-   */
+  private earn(coins: number): void {
+    const s = this.state;
+    s.coins += coins;
+    s.stats.earned += coins;
+    const key = localDateKey(this.clock());
+    if (s.today.date !== key) s.today = { date: key, coins: 0 };
+    s.today.coins += coins;
+  }
+
+  private get sellable(): number {
+    return this.state.cooler.length - (this.held && this.state.cooler.includes(this.held) ? 1 : 0);
+  }
+
+  /** Advance the shop. One fish per interval while there is something to sell; no banked time. */
   tickShop(dtSec: number): Sale[] {
     const sales: Sale[] = [];
-    if (this.state.cooler.length === 0) {
+    if (this.sellable === 0) {
       this.shopTimer = 0;
       return sales;
     }
     this.shopTimer += dtSec;
-    while (this.shopTimer >= this.config.sellIntervalSec && this.state.cooler.length > 0) {
-      this.shopTimer -= this.config.sellIntervalSec;
+    while (this.shopTimer >= this.sellIntervalSec && this.sellable > 0) {
+      this.shopTimer -= this.sellIntervalSec;
       const sale = this.sellOldest();
       if (sale) sales.push(sale);
     }
-    if (this.state.cooler.length === 0) this.shopTimer = 0;
+    if (this.sellable === 0) this.shopTimer = 0;
     return sales;
+  }
+
+  /** 0..1 progress to the next sale. */
+  get saleProgress(): number {
+    return Math.min(1, this.shopTimer / this.sellIntervalSec);
+  }
+
+  /** Sell what the shop would have sold since the last save (app closed or in the background). */
+  catchUp(): { sold: number; coins: number; seconds: number } {
+    const last = this.state.lastSeen;
+    const seconds = last > 0 ? Math.min(MAX_AWAY_SEC, Math.max(0, (this.clock().getTime() - last) / 1000)) : 0;
+    this.state.lastSeen = this.clock().getTime();
+    const before = this.state.stats.earned;
+    const sold = seconds > 0 ? this.tickShop(seconds).length : 0;
+    return { sold, coins: this.state.stats.earned - before, seconds };
   }
 
   /** Coins earned today (resets if the date rolled over). */
   todayCoins(): number {
     return this.state.today.date === localDateKey(this.clock()) ? this.state.today.coins : 0;
+  }
+
+  // ---- requests ----
+  /** Advance play time: day and night, and new requests. */
+  tick(dtSec: number): void {
+    const s = this.state;
+    s.clock += dtSec;
+    if (s.requests.length >= MAX_REQUESTS || s.stats.sold < 3) return;
+    s.requestWait -= dtSec;
+    if (s.requestWait <= 0) {
+      s.requestWait = REQUEST_EVERY_SEC;
+      if (this.addRequest()) this.emit();
+    }
+  }
+
+  /** Ask for a fish the player has already met, so every request is known to be possible. */
+  addRequest(): boolean {
+    const s = this.state;
+    const pool = REGIONS.filter((r) => this.regionOpen(r.id)).slice(-2).flatMap((r) => speciesInRegion(r.id))
+      .filter((f) => f.rarity !== 'legendary' && s.dex[f.id] && !s.requests.some((r) => r.speciesId === f.id));
+    const people = CUSTOMERS.filter((c) => !s.requests.some((r) => r.customer === c.id));
+    if (!pool.length || !people.length) return false;
+    const sp = pickOne(this.rng, pool);
+    const need = sp.rarity === 'common' ? 2 + Math.floor(this.rng() * 2) : sp.rarity === 'uncommon' ? 1 + Math.floor(this.rng() * 2) : 1;
+    const base = sp.basePrice * getRegion(sp.region).priceMult;
+    const request: FishRequest = { customer: pickOne(this.rng, people).id, speciesId: sp.id, need, have: 0, bonus: Math.max(15, Math.round((base * need * 1.5) / 5) * 5) };
+    s.requests.push(request);
+    this.events.push({ type: 'request', request });
+    return true;
+  }
+
+  skipRequest(index: number): boolean {
+    if (!this.state.requests[index]) return false;
+    this.state.requests.splice(index, 1);
+    this.emit();
+    return true;
+  }
+
+  // ---- goals and letters ----
+  goalValue(goal: GoalDef): number {
+    return Math.min(goal.target, metricValue(this.state, goal.metric));
+  }
+
+  readLetter(id: string): void {
+    if (this.state.lettersRead.includes(id)) return;
+    this.state.lettersRead.push(id);
+    this.emit();
+  }
+
+  get unreadLetters(): number {
+    return this.state.letters.filter((id) => !this.state.lettersRead.includes(id)).length;
+  }
+
+  /** Marks a one-time tip as shown; true the first time. */
+  firstTime(tip: string): boolean {
+    if (this.state.tips.includes(tip)) return false;
+    this.state.tips.push(tip);
+    this.emit();
+    return true;
+  }
+
+  setSetting(key: string, value: unknown): void {
+    this.state.settings[key] = value;
+    this.emit();
+  }
+
+  private letterDue(l: LetterDef): boolean {
+    if (l.on.type === 'region') return this.regionOpen(l.on.region);
+    if (l.on.type === 'rumour') return this.rumourHeard(l.on.region);
+    if (l.on.type === 'end') return metricValue(this.state, 'legends') === REGIONS.length;
+    return true;
+  }
+
+  private checkProgress(): void {
+    const s = this.state;
+    for (const goal of GOALS) {
+      if (s.goals.includes(goal.id) || metricValue(s, goal.metric) < goal.target) continue;
+      s.goals.push(goal.id);
+      this.earn(goal.reward);
+      this.events.push({ type: 'goal', goal });
+    }
+    for (const letter of LETTERS) {
+      if (s.letters.includes(letter.id) || !this.letterDue(letter)) continue;
+      s.letters.push(letter.id);
+      this.events.push({ type: 'letter', letter });
+    }
   }
 }

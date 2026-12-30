@@ -1,13 +1,14 @@
 {
   "name": "catch-and-sell",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "test": "vitest run",
+    "art": "node art/bake.mjs",
     "e2e": "playwright test",
     "codemap": "node scripts/codemap.mjs",
     "check": "node scripts/privacy.mjs && node scripts/security.mjs",
@@ -15,7 +16,6 @@
     "live": "node scripts/live.mjs"
   },
   "dependencies": {
-    "@fontsource/pixelify-sans": "^5.3.0",
     "phaser": "3.90.0"
   },
   "devDependencies": {

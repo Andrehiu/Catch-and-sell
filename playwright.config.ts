@@ -2,8 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 60_000,
-  workers: 1,
+  timeout: 45_000,
+  fullyParallel: true,
+  workers: 2, // each test is its own page and save; more than 2 starve the software renderer
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',

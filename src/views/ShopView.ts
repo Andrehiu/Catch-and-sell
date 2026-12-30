@@ -1,129 +1,153 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
+import { RARITY_COLOR, THEME, art, customerArt, fishArt, fishSmallArt, sceneArt, setArt } from '../art/manifest';
+import { CUSTOMERS } from '../data/customers';
 import { getSpecies } from '../data/fish';
-import { CUSTOMER_ART_IDS, PIXEL_SCALE, RARITY_COLOR, THEME, fishArtId } from '../art/manifest';
-import type { Game, Sale } from '../game/game';
-import { COOLER_CAPACITY } from '../game/state';
-import { CONTENT_Y, W, drawPanel, panel, text } from '../ui/kit';
+import { MAX_REQUESTS, type Sale } from '../game/game';
+import type { App, View } from '../ui/app';
+import { Button, W, drawBar, fit, fmt, panel, text, title, wrap } from '../ui/kit';
 
-const GROUND_Y = 420;
-const COUNTER_Y = 342;
-const STALL_FISH_X = 100;
-const CUSTOMER_X = 318;
-const SLOT = { x0: 30, y0: 560, size: 62, gap: 6, cols: 5 };
+const GROUND = 408;
+const COUNTER = 288;
+const STAND_X = 322;
+const ROW = { y: 454, h: 58 };
+const SLOT = { x: 30, y: 690, size: 38, gap: 4, max: 8 };
 
-export class ShopView {
+const plural = (n: number, name: string) => (n > 1 ? `${n} ${name}` : name);
+
+export class ShopView implements View {
   readonly root: Phaser.GameObjects.Container;
   private readonly customer: Phaser.GameObjects.Image;
+  private readonly bubble: Phaser.GameObjects.Graphics;
   private readonly speech: Phaser.GameObjects.Text;
-  private readonly todayText: Phaser.GameObjects.Text;
-  private readonly lastSale: Phaser.GameObjects.Text;
+  private readonly today: Phaser.GameObjects.Text;
+  private readonly rows: Array<{ box: Phaser.GameObjects.Container; face: Phaser.GameObjects.Image; fish: Phaser.GameObjects.Image; line: Phaser.GameObjects.Text; pay: Phaser.GameObjects.Text; bar: Phaser.GameObjects.Graphics; empty: Phaser.GameObjects.Text }> = [];
   private readonly coolerTitle: Phaser.GameObjects.Text;
-  private readonly slotFish: Phaser.GameObjects.Image[] = [];
-  private readonly nextMark: Phaser.GameObjects.Text;
+  private readonly slots: Phaser.GameObjects.Image[] = [];
+  private readonly more: Phaser.GameObjects.Text;
+  private readonly progress: Phaser.GameObjects.Graphics;
   private readonly fx: Phaser.GameObjects.Container;
-  private customerIdx = 0;
-  /** Number of sale animations currently playing (used by e2e). */
+  private who = 0;
+  /** Sale animations playing (for end-to-end tests). */
   inFlight = 0;
 
-  constructor(
-    private readonly scene: Phaser.Scene,
-    private readonly core: Game,
-    private readonly sellIntervalSec: number,
-  ) {
-    const bg = scene.add.image(0, CONTENT_Y, 'scene.shop').setOrigin(0, 0).setScale(PIXEL_SCALE.scene);
-    const stall = scene.add.image(150, GROUND_Y, 'ui.stall').setOrigin(0.5, 1).setScale(PIXEL_SCALE.stall);
-    this.customer = scene.add.image(CUSTOMER_X, GROUND_Y, CUSTOMER_ART_IDS[0]).setOrigin(0.5, 1).setScale(PIXEL_SCALE.customer);
-    this.speech = text(scene, CUSTOMER_X, GROUND_Y - 112, '…', 16, THEME.navy, { backgroundColor: THEME.cream, padding: { x: 6, y: 3 }, shadow: undefined });
+  constructor(private readonly app: App) {
+    const { scene } = app;
+    const bg = art(scene, sceneArt('shop'), 0, 0).setOrigin(0, 0);
+    this.customer = art(scene, customerArt(CUSTOMERS[0].id), STAND_X, GROUND, 96).setOrigin(0.5, 1);
+    this.bubble = scene.add.graphics();
+    this.speech = text(scene, STAND_X - 8, 232, '', 13, THEME.ink, wrap(104));
+    const todayBox = panel(scene, 60, 76, 270, 40, THEME.hex.paper, 14, 0.92);
+    this.today = text(scene, W / 2, 96, '', 15);
 
-    // Today's total
-    const totalPanel = panel(scene, 20, 446, 350, 50);
-    const coinIcon = scene.add.image(48, 471, 'ui.coin').setScale(PIXEL_SCALE.coin);
-    this.todayText = text(scene, 215, 471, '', 20);
-    this.lastSale = text(scene, W / 2, 516, '', 14, THEME.cream, { shadow: undefined, color: THEME.navy, backgroundColor: undefined });
-    this.lastSale.setColor(THEME.cream);
+    const board = panel(scene, 14, 418, 362, 218);
+    const boardTitle = title(scene, 30, 438, 'Requests', 18).setOrigin(0, 0.5);
+    const boardSub = text(scene, 360, 439, 'Filled as those fish sell', 13, THEME.soft).setOrigin(1, 0.5);
+    for (let i = 0; i < MAX_REQUESTS; i++) this.rows.push(this.makeRow(i));
 
-    // Cooler contents
-    const coolerPanel = panel(scene, 20, 530, 350, 214);
-    this.coolerTitle = text(scene, W / 2, 548, '', 16);
-    const slots = scene.add.graphics();
-    for (let i = 0; i < COOLER_CAPACITY; i++) {
-      const col = i % SLOT.cols;
-      const row = Math.floor(i / SLOT.cols);
-      const x = SLOT.x0 + col * (SLOT.size + SLOT.gap);
-      const y = SLOT.y0 + row * (SLOT.size + SLOT.gap);
-      drawPanel(slots, x, y, SLOT.size, SLOT.size, 0x1a2433);
-      this.slotFish.push(scene.add.image(x + SLOT.size / 2, y + SLOT.size / 2, fishArtId('arapaima')).setScale(PIXEL_SCALE.fishSmall).setVisible(false));
+    const coolerBox = panel(scene, 14, 646, 362, 108);
+    this.coolerTitle = title(scene, 30, 667, '', 17).setOrigin(0, 0.5);
+    this.progress = scene.add.graphics();
+    const grid = scene.add.graphics();
+    for (let i = 0; i < SLOT.max; i++) {
+      const x = SLOT.x + i * (SLOT.size + SLOT.gap);
+      grid.fillStyle(THEME.hex.slot, 1).fillRoundedRect(x, SLOT.y, SLOT.size, SLOT.size, 9);
+      this.slots.push(art(scene, fishSmallArt('capelin'), x + SLOT.size / 2, SLOT.y + SLOT.size / 2, 38));
     }
-    this.nextMark = text(scene, SLOT.x0 + SLOT.size - 8, SLOT.y0 + 8, 'NEXT', 10, THEME.green).setOrigin(1, 0.5);
-    const foot = text(scene, W / 2, 722, `Sells 1 fish every ${this.sellIntervalSec}s, oldest first`, 12, THEME.dim);
-
+    this.more = text(scene, 30, 741, '', 13, THEME.soft).setOrigin(0, 0.5);
     this.fx = scene.add.container(0, 0);
-    // coinIcon, totalPanel order: panel first
     this.root = scene.add.container(0, 0, [
-      bg, stall, this.customer, this.speech, totalPanel, coinIcon, this.todayText, this.lastSale,
-      coolerPanel, this.coolerTitle, slots, ...this.slotFish, this.nextMark, foot, this.fx,
+      bg, this.customer, this.bubble, this.speech, todayBox, this.today, board, boardTitle, boardSub, ...this.rows.map((r) => r.box),
+      coolerBox, this.coolerTitle, this.progress, grid, ...this.slots, this.more, this.fx,
     ]);
     this.refresh();
   }
 
-  refresh(): void {
-    const cooler = this.core.state.cooler;
-    this.todayText.setText(`Today: ${this.core.todayCoins()} coins`);
-    this.coolerTitle.setText(`Cooler ${cooler.length}/${COOLER_CAPACITY}`);
-    this.slotFish.forEach((img, i) => {
-      const f = cooler[i];
-      img.setVisible(!!f);
-      if (f) img.setTexture(fishArtId(f.speciesId));
-    });
-    this.nextMark.setVisible(cooler.length > 0);
-    this.speech.setText(cooler.length > 0 ? 'Fresh fish?' : 'Nothing to buy yet…');
+  private makeRow(i: number) {
+    const { scene, core } = this.app;
+    const bg = scene.add.graphics().fillStyle(THEME.hex.paperDeep, 0.75).fillRoundedRect(0, 0, 342, ROW.h - 4, 12);
+    const face = art(scene, customerArt('mei'), 24, 27, 32);
+    const fish = art(scene, fishSmallArt('capelin'), 70, 27, 54);
+    const line = text(scene, 102, 18, '', 14).setOrigin(0, 0.5), pay = text(scene, 102, 38, '', 13, THEME.good).setOrigin(0, 0.5);
+    const bar = scene.add.graphics();
+    const skip = new Button(scene, 317, 27, 48, 46, 'Pass', () => { core.skipRequest(i); }, { look: 'quiet', size: 14 });
+    const empty = text(scene, 171, 27, '', 13, THEME.soft);
+    const box = scene.add.container(24, ROW.y + i * ROW.h, [bg, face, fish, line, pay, bar, skip.root, empty]);
+    box.setData('filled', [face, fish, line, pay, bar, skip.root]);
+    return { box, face, fish, line, pay, bar, empty };
   }
 
-  /** Play the sale: fish slides across the counter, customer takes it, coin pops. */
-  playSale(sale: Sale): void {
-    this.refresh();
-    const sp = getSpecies(sale.fish.speciesId);
-    if (!sp) return;
-    this.lastSale.setText(`Sold ${sp.name} for ${sale.price}`);
-    this.customerIdx = (this.customerIdx + 1) % CUSTOMER_ART_IDS.length;
+  refresh(): void {
+    const { core } = this.app, s = core.state;
+    this.today.setText(`Earned today: ${fmt(core.todayCoins())} coins`);
+    this.rows.forEach((r, i) => {
+      const q = s.requests[i];
+      (r.box.getData('filled') as Phaser.GameObjects.Image[]).forEach((o) => o.setVisible(!!q));
+      r.empty.setVisible(!q).setText(i !== s.requests.length ? '' : s.stats.sold < 3 ? 'Sell a few fish and word gets around' : 'Someone will stop by soon');
+      if (!q) return;
+      setArt(r.face, customerArt(q.customer), 32);
+      setArt(r.fish, fishSmallArt(q.speciesId), 54);
+      const who = CUSTOMERS.find((c) => c.id === q.customer)!;
+      fit(r.line.setText(`${who.name}: ${plural(q.need, getSpecies(q.speciesId)!.name)}`), 190);
+      r.pay.setText(`+${fmt(q.bonus)} coins   ${q.have}/${q.need}`);
+      drawBar(r.bar.clear(), 214, 35, 70, 6, q.have / q.need);
+    });
+    const n = s.cooler.length;
+    this.coolerTitle.setText(`Cooler ${n}/${core.coolerCapacity}`);
+    this.slots.forEach((img, i) => { const f = s.cooler[i]; img.setVisible(!!f); if (f) setArt(img, fishSmallArt(f.speciesId), 38); });
+    const every = core.sellIntervalSec;
+    this.more.setText(n === 0 ? 'Empty. Go and catch something!' : `${n > SLOT.max ? `+${n - SLOT.max} more. ` : ''}Oldest first, one every ${every < 1 ? every.toFixed(1) : +every.toFixed(1)} s`);
+    this.say(n ? this.line() : 'No fish today?');
+  }
 
-    const fish = this.scene.add.image(STALL_FISH_X, COUNTER_Y, fishArtId(sp.id)).setScale(PIXEL_SCALE.fish);
+  private line(): string {
+    const c = CUSTOMERS[this.who], q = this.app.core.state.requests.find((r) => r.customer === c.id);
+    return q ? c.ask.replace('{fish}', plural(q.need - q.have, getSpecies(q.speciesId)!.name)) : ['Fresh today?', 'Ooh, that one!', 'Smells like the sea.', 'My favourite shop.', 'Just looking. Maybe.', 'Mrrp.'][this.who];
+  }
+
+  private say(s: string): void {
+    this.speech.setText(s);
+    const w = Math.max(70, this.speech.width + 20), h = this.speech.height + 14;
+    this.speech.setPosition(Math.min(W - 10 - w / 2, STAND_X), 246 - h / 2);
+    this.bubble.clear().fillStyle(0xfffdf7, 0.97).fillRoundedRect(this.speech.x - w / 2, 246 - h, w, h, 12).fillTriangle(STAND_X - 8, 245, STAND_X + 8, 245, STAND_X, 256);
+  }
+
+  update(): void {
+    const { core } = this.app;
+    this.progress.clear();
+    if (core.coolerCount) drawBar(this.progress, 180, 663, 180, 8, core.saleProgress, THEME.hex.gold);
+  }
+
+  /** The fish slides over the counter, the customer hops, coins pop, the next customer steps up. */
+  playSale(sale: Sale): void {
+    const { scene } = this.app, sp = getSpecies(sale.fish.speciesId)!;
+    if (sale.finished) {
+      this.who = CUSTOMERS.findIndex((c) => c.id === sale.finished!.customer);
+      setArt(this.customer, customerArt(CUSTOMERS[this.who].id), 96);
+      this.say('Just what I wanted!');
+    }
+    const fish = art(scene, fishArt(sp.id), 110, COUNTER, 104);
     this.fx.add(fish);
     this.inFlight++;
-    this.scene.tweens.add({
-      targets: fish,
-      x: CUSTOMER_X - 26,
-      duration: 500,
-      ease: 'Sine.easeInOut',
-      onComplete: () => {
-        fish.destroy();
-        this.hopCustomer();
-        this.coinPop(sale.price, sp.rarity);
-      },
-    });
-  }
-
-  private hopCustomer(): void {
-    this.scene.tweens.add({ targets: this.customer, y: GROUND_Y - 10, duration: 100, yoyo: true });
-  }
-
-  private coinPop(amount: number, rarity: keyof typeof RARITY_COLOR): void {
-    const coin = this.scene.add.image(CUSTOMER_X - 30, GROUND_Y - 130, 'ui.coin').setScale(PIXEL_SCALE.coin);
-    const label = text(this.scene, CUSTOMER_X + 8, GROUND_Y - 130, `+${amount}`, 22, RARITY_COLOR[rarity]);
-    this.fx.add([coin, label]);
-    this.scene.tweens.add({
-      targets: [coin, label],
-      y: GROUND_Y - 190,
-      alpha: 0,
-      duration: 700,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
+    scene.tweens.add({ targets: fish, x: STAND_X - 34, y: COUNTER + 26, scale: fish.scale * 0.7, duration: 520, ease: 'Sine.easeInOut', onComplete: () => {
+      fish.destroy();
+      scene.tweens.add({ targets: this.customer, y: GROUND - 10, duration: 110, yoyo: true });
+      const coin = art(scene, 'ui.coin', STAND_X - 40, 170, 26), amount = title(scene, STAND_X - 22, 170, `+${fmt(sale.price + (sale.finished?.bonus ?? 0))}`, 22, RARITY_COLOR[sp.rarity], { stroke: '#FFF8EE', strokeThickness: 5 }).setOrigin(0, 0.5);
+      this.fx.add([coin, amount]);
+      scene.tweens.add({ targets: [coin, amount], y: 134, alpha: { from: 1, to: 0 }, duration: 1000, ease: 'Quad.easeIn', onComplete: () => {
         coin.destroy();
-        label.destroy();
+        amount.destroy();
         this.inFlight--;
-        // next customer steps up
-        this.customer.setTexture(CUSTOMER_ART_IDS[this.customerIdx]);
-      },
-    });
+        this.nextCustomer();
+      } });
+    } });
+  }
+
+  private nextCustomer(): void {
+    const { scene } = this.app;
+    this.who = (this.who + 1) % CUSTOMERS.length;
+    setArt(this.customer, customerArt(CUSTOMERS[this.who].id), 96).setPosition(W + 50, GROUND);
+    this.bubble.clear();
+    this.speech.setText('');
+    scene.tweens.add({ targets: this.customer, x: STAND_X, duration: 420, ease: 'Cubic.easeOut', onComplete: () => this.say(this.app.core.coolerCount ? this.line() : 'No fish today?') });
   }
 }

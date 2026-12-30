@@ -54,7 +54,7 @@ export const SPRITES = {
   ic_upgrades: icon('<path d="M12 20V9"/><path d="M7 12c0 5 2 8 5 8s5-3 5-8"/><circle cx="12" cy="6" r="2.600"/><path d="M8.500 11h7"/>'),
   ic_aquarium: icon('<path d="M4 6h16v13H4z"/><path d="M4 9.500q2.700-1.800 5.300 0t5.300 0 5.300 0"/><path d="M8 14.500q3-3 6 0-3 3-6 0zM14 14.500l2.500-1.700v3.400z"/>'),
   ic_logbook: icon('<path d="M4 5h7v14H4z"/><path d="M13 5h7v14h-7z"/><path d="M6.500 9h2M6.500 12h2M15.500 9h2M15.500 12h2"/>'),
-  ic_gear: icon('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>'),
+  ic_gear: icon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.300"/><circle cx="9" cy="17" r="2.300"/>'),
   ic_map: icon('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'),
   ic_sun: icon('<circle cx="12" cy="12" r="4" fill="#F2C76A"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>'),
   ic_moon: icon('<path d="M19 14.500A7.500 7.500 0 1 1 9.500 5a6 6 0 0 0 9.500 9.500z" fill="#B9BFE0"/>'),
