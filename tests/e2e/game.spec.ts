@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const SHOT = 'docs/screenshots/v1.1';
+const SHOT = 'docs/screenshots/v1.2';
 const ACTION = { x: 195, y: 718 };
 const AGAIN = { x: 279, y: 718 };
 const KEEP = { x: 112, y: 718 };
@@ -344,6 +344,11 @@ test.describe('phone browser with its bars showing', () => {
       await closeAll(page);
       await page.screenshot({ path: `${SHOT}/short-${name}.png` });
     }
+    await dbg(page, 'give', { wish: { customer: 'ingrid', kind: 'riddle', value: 'lanternfish', bonus: 390 }, friends: { oba: 9, tomas: 9, cat: 9 } });
+    await goTab(page, 'shop');
+    await page.mouse.click(39 + 78, 802 - 154);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${SHOT}/short-wish.png` });
   });
 });
 
@@ -418,4 +423,40 @@ test('there are always shadows to choose from, catch after catch', async ({ page
     await page.waitForFunction((t) => { const d = (window as any).__debug; return d.hint().shadows.length >= 2 || d.state().clock > t + 3.5; }, from, { timeout: 30_000 });
     expect((await hint(page)).shadows.length).toBeGreaterThanOrEqual(2);
   }
+});
+
+test('a wish: the shop sets the fish aside, and you hand it over', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'pauseShop', true);
+  await dbg(page, 'give', { wish: { customer: 'mei', kind: 'riddle', value: 'atlantic_cod', bonus: 215 }, stats: { ...(await state(page)).stats, caught: 40, sold: 30 }, tips: ['aim', 'request'], goals: ['catch1', 'sell10', 'wish1'],
+    friends: { mei: 8, tomas: 9, pip: 9, ingrid: 9, oba: 9, cat: 9 }, cooler: [{ speciesId: 'yellowstripe_scad', sizeCm: 20 }] });
+  await closeAll(page);
+  await goTab(page, 'shop');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOT}/wish.png` });
+  await page.mouse.click(325, 98 + 200); // nothing there
+  expect((await state(page)).wish).not.toBeNull();
+  await dbg(page, 'give', { cooler: [{ speciesId: 'yellowstripe_scad', sizeCm: 20 }, { speciesId: 'atlantic_cod', sizeCm: 95 }] });
+  await page.waitForFunction(() => !(window as any).__debug.toast().visible);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOT}/wish-ready.png` });
+  await page.mouse.dblclick(325, 105, { delay: 30 });
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'story:mei');
+  const s = await state(page);
+  expect(s).toMatchObject({ wish: null, wishes: 1 });
+  expect(s.cooler).toHaveLength(1);
+  expect(s.friends.mei).toBe(9);
+  await closeAll(page);
+  await page.waitForFunction(() => !(window as any).__debug.toast().visible);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${SHOT}/gifts.png` });
+});
+
+test('a wish can be passed on', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'give', { wish: { customer: 'pip', kind: 'water', value: 'coral_bay', bonus: 60 } });
+  await goTab(page, 'shop');
+  await page.waitForTimeout(300);
+  await page.mouse.click(331, 105);
+  await page.waitForFunction(() => (window as any).__debug.state().wish === null);
 });

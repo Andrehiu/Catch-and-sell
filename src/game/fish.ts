@@ -32,6 +32,10 @@ export function sizeFactor(fish: CaughtFish): number {
   return sp ? fish.sizeCm / sp.avgSizeCm : 1;
 }
 
+/** Trophy size: about 1 catch in 8. */
+export const GIANT_FACTOR = 1.15;
+export const isGiant = (fish: CaughtFish): boolean => sizeFactor(fish) >= GIANT_FACTOR;
+
 /** Sell price = base price × region × size × perfect × shop factor (sign, aquarium), rounded. */
 export function priceFor(fish: CaughtFish, shopFactor = 1): number {
   const sp = getSpecies(fish.speciesId);

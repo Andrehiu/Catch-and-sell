@@ -159,19 +159,30 @@ describe('legends, letters and goals', () => {
   });
 });
 
+/** Collections for players who go on after the sixth legend. */
+const AFTER_THE_STORY = ['golden12', 'golden36', 'giant15', 'giant30'];
+
 describe('balance (a bot plays the whole game; it stands in for a person, who will be slower)', () => {
   it('can be finished, with no long dry spell between boats', () => {
     for (const seed of [1, 2, 3]) {
-      const { log, goals, stats } = playThrough(seed, 8);
+      const { log, stats, game } = playThrough(seed, 8);
       expect(log['boat 1'], 'first boat').toBeGreaterThan(3);
       expect(log['boat 1'], 'first boat').toBeLessThan(12);
       for (let i = 2; i <= 5; i++) expect(log[`boat ${i}`] - log[`boat ${i - 1}`], `boat ${i}`).toBeLessThan(110);
       expect(log.ending).toBeGreaterThan(120);
       expect(log.ending).toBeLessThan(300);
       expect(log['all fish']).toBeDefined();
-      expect(goals).toBeGreaterThanOrEqual(GOALS.length - 2);
+      for (const goal of GOALS) if (!AFTER_THE_STORY.includes(goal.id)) expect(game.state.goals, goal.id).toContain(goal.id);
+      expect(game.state.wishes, 'wishes').toBeGreaterThan(25);
       expect(stats.requests).toBeGreaterThan(30);
     }
     expect(FISH).toHaveLength(36);
+  });
+
+  it('a player who taps straight through always has shadows to cast at', () => {
+    const { blind, casts, log } = playThrough(5, 1, true);
+    expect(casts).toBeGreaterThan(150);
+    expect(blind).toBeLessThan(4);
+    expect(log['boat 2']).toBeDefined();
   }, 120_000);
 });

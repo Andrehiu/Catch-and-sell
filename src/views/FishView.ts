@@ -3,6 +3,9 @@ import { ANGLER_HAND, anglerArt, RARITY_COLOR, RARITY_TINT, THEME, art, fishArt,
 import { getSpecies, speciesInRegion } from '../data/fish';
 import { getRarity } from '../data/rarities';
 import { getRegion } from '../data/regions';
+import { CUSTOMERS } from '../data/customers';
+import { isGiant, sizeFactor } from '../game/fish';
+import { wishText } from '../game/wish';
 import { darkness, isNight, untilChange } from '../game/daytime';
 import { type FishingPhase, type FishingSession } from '../game/fishing';
 import type { App, View } from '../ui/app';
@@ -239,7 +242,8 @@ export class FishView implements View {
     fit(c.name.setText(s.fish.golden ? `Golden ${sp.name}` : sp.name), 310);
     c.rarity.setText(getRarity(sp.rarity).label).setColor(RARITY_COLOR[sp.rarity]);
     c.info.setText(res.kept ? `${s.fish.sizeCm} cm, now in your aquarium` : `${s.fish.sizeCm} cm, sells for ${fmt(app.core.price(s.fish))} coins`);
-    c.badge.setText([res.newSpecies ? 'New species!' : res.newBest ? 'New biggest!' : '', s.fish.perfect ? `Perfect +25%  ${'★'.repeat(app.core.state.luck)}${'☆'.repeat(Math.max(0, PERFECTS_FOR_LUCK - app.core.state.luck))}` : ''].filter(Boolean).join('   '));
+    const giant = !legend && isGiant(s.fish);
+    fit(c.badge.setText([res.newSpecies ? 'New species!' : res.newBest && !giant ? 'New biggest!' : '', giant ? 'Trophy size!' : '', s.fish.perfect ? `Perfect +25%  ${'★'.repeat(app.core.state.luck)}${'☆'.repeat(Math.max(0, PERFECTS_FOR_LUCK - app.core.state.luck))}` : ''].filter(Boolean).join('   ')), 318);
     c.fact.setText(sp.fact);
     this.keep.setVisible(canKeep).setLabel(app.core.state.aquarium[sp.id] ? 'Swap in tank' : 'Keep in tank');
     if (!app.calm()) {
@@ -337,7 +341,7 @@ export class FishView implements View {
       seen.add(s.id);
       const sp = getSpecies(s.fish.speciesId)!, p = this.shadowPos(s), legend = sp.rarity === 'legendary', shiny = legend || !!s.fish.golden || s.lucky;
       const dim = !!getRegion(core.state.region).dark || darkness(core.state.clock) > 0.5, tint = s.lucky ? THEME.hex.lucky : shiny ? THEME.hex.glow : dim ? THEME.hex.moonlit : THEME.hex.silhouette;
-      const size = (52 + Math.min(62, Math.sqrt(sp.avgSizeCm) * 4.6)) * lane(s.lane).scale;
+      const size = (52 + Math.min(62, Math.sqrt(sp.avgSizeCm) * 4.6)) * lane(s.lane).scale * sizeFactor(s.fish) ** 2; // so a big one looks big
       let img = this.swimmers.get(s.id);
       if (!img) { img = art(this.app.scene, fishSmallArt(sp.id), 0, 0); this.swimmers.set(s.id, img); this.school.add(img); }
       const glow = shiny && !this.app.calm() ? 0.15 * Math.sin(this.time * 5) : 0;
@@ -363,7 +367,7 @@ export class FishView implements View {
     const caught = this.resultOpen && s.outcome === 'caught', reeling = s.phase === 'reeling', full = !core.canCast(), learning = core.state.stats.caught < 3;
     let head = 'Ready to cast', sub = '', label = 'Cast', on = true;
     if (this.resultOpen && !caught) { head = s.outcome === 'lost' ? 'It swam off' : 'Too late, it got away'; sub = learning ? 'Hold moves the marker right. Letting go moves it left.' : 'No harm done. Cast again.'; on = false; }
-    else if (caught) { head = 'Nice catch!'; sub = s.fish?.perfect && core.state.luck >= PERFECTS_FOR_LUCK ? 'Three perfect catches: a lucky shadow is coming.' : this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
+    else if (caught) { head = 'Nice catch!'; sub = s.fish?.perfect && core.state.luck >= PERFECTS_FOR_LUCK ? 'Three perfect catches: a lucky shadow is coming.' : s.fish && core.wishFish === s.fish ? `Set aside for ${this.wisher()}, at the shop.` : this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
     else if (s.phase === 'waiting') { head = 'Waiting for a bite'; sub = 'When the bobber dives, tap anywhere.'; label = 'Wait for it…'; on = false; }
     else if (s.phase === 'bite') { head = 'A bite!'; sub = 'Tap now!'; label = 'Hook it!'; }
     else if (reeling && learning) {
@@ -401,17 +405,33 @@ export class FishView implements View {
     }
   }
 
+  /** Urgent news first; the rest take turns. */
   private idleHint(): string {
-    const { core } = this.app, st = core.state, region = getRegion(st.region);
+    const { core } = this.app, st = core.state, now = this.news();
+    if (now) return now;
+    const want = st.requests.find((r) => getSpecies(r.speciesId)!.region === st.region), lines = [this.progressHint()];
+    if (core.special && getSpecies(core.special)!.region === st.region) lines.push(`Today ${getSpecies(core.special)!.name} sells for double.`);
+    if (want) lines.push(`Someone at the shop is hoping for ${getSpecies(want.speciesId)!.name}.`);
+    if (st.wish) lines.push(core.wishFish ? `${this.wisher()} is waiting at the shop. The fish is set aside.` : `${this.wisher()} wishes for ${wishText(st.wish)}.`);
+    lines.reverse();
+    return lines[Math.floor(st.clock / 7) % lines.length];
+  }
+
+  private wisher(): string { return CUSTOMERS.find((c) => c.id === this.app.core.state.wish?.customer)?.name ?? ''; }
+
+  private news(): string {
+    const { core } = this.app, st = core.state;
     if (st.stats.caught === 0) return 'Tap a shadow in the water to cast at it. When the bobber dives, tap again.';
     if (!st.tips.includes('aim')) return 'You can choose: tap the shadow you want.';
     if (core.school.shadows.some((s) => getSpecies(s.fish.speciesId)!.rarity === 'legendary')) return 'That glow... it is the one from the letter!';
     if (core.school.shadows.some((s) => s.fish.golden)) return 'One of them is golden. Quick!';
     if (core.school.shadows.some((s) => s.lucky)) return 'The pink one is your lucky shadow.';
     if (core.raining) return 'Rain: fish bite sooner and more of them come by.';
-    if (core.special && getSpecies(core.special)!.region === region.id) return `Today ${getSpecies(core.special)!.name} sells for double.`;
-    const want = st.requests.find((r) => getSpecies(r.speciesId)!.region === region.id);
-    if (want) return `Someone at the shop is hoping for ${getSpecies(want.speciesId)!.name}.`;
+    return '';
+  }
+
+  private progressHint(): string {
+    const { core } = this.app, st = core.state, region = getRegion(st.region);
     const all = speciesInRegion(region.id), left = all.filter((f) => f.rarity !== 'legendary' && !st.dex[f.id]);
     if (left.length) {
       const other = left.every((f) => f.when && !region.dark && (f.when === 'night') !== core.night);

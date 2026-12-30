@@ -1,3 +1,4 @@
+import { isGiant } from '../game/fish';
 import type Phaser from 'phaser';
 import { RARITY_COLOR, RARITY_TINT, THEME, art, customerArt, fishSmallArt } from '../art/manifest';
 import { CUSTOMERS, STORY_HEARTS } from '../data/customers';
@@ -71,6 +72,7 @@ export class LogbookView implements View {
         if (!got) pic.setTintFill(open ? 0xb8a78c : 0xd3c5ab);
         this.put(fit(title(scene, x + CELL.w / 2, cy + 76, got ? sp.name : '???', 14), CELL.w - 12));
         if (core.state.golds[sp.id]) this.put(art(scene, 'ui.sparkle', x + CELL.w - 16, cy + 16, 24)).setTint(0xe0a020);
+        if (got && sp.rarity !== 'legendary' && isGiant({ speciesId: sp.id, sizeCm: got.bestSizeCm })) this.put(art(scene, 'ui.trophy', x + 17, cy + 17, 22));
         const when = sp.when && !r.dark ? (sp.when === 'night' ? ', night' : ', day') : '';
         this.put(fit(text(scene, x + CELL.w / 2, cy + 95, `${getRarity(sp.rarity).label}${got ? '' : when}`, 13, RARITY_COLOR[sp.rarity]), CELL.w - 10));
         this.tapZone(x, cy, CELL.w, CELL.h, () => showFish(this.app, sp.id));
@@ -121,7 +123,7 @@ export class LogbookView implements View {
     let y = 6;
     for (const c of CUSTOMERS) {
       const hearts = core.state.friends[c.id] ?? 0, lines = c.story.filter((_, i) => hearts >= STORY_HEARTS[i]), next = STORY_HEARTS.find((h) => h > hearts);
-      const body = text(scene, 96, y + 62, [...lines, next ? `${next - hearts} more request${next - hearts > 1 ? 's' : ''} to hear more.` : ''].filter(Boolean).join('\n\n'), 14, THEME.soft, wrap(264, 'left')).setOrigin(0, 0);
+      const body = text(scene, 96, y + 62, [...lines, next ? `${next - hearts} more heart${next - hearts > 1 ? 's' : ''} to hear more.` : ''].filter(Boolean).join('\n\n'), 14, THEME.soft, wrap(264, 'left')).setOrigin(0, 0);
       const h = Math.max(112, 62 + body.height + 14);
       this.put(panel(scene, 14, y, 362, h, THEME.hex.paper, 16));
       this.put(art(scene, customerArt(c.id), 52, y + 56, 58));

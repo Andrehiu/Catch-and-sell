@@ -3,6 +3,7 @@ import { CUSTOMERS } from '../data/customers';
 import { getTreasure } from '../data/treasures';
 import { isRegionId } from '../data/regions';
 import type { CaughtFish } from './fish';
+import { parseWish } from './wish';
 import { SAVE_VERSION, createDefaultState, type DexEntry, type FishRequest, type GameState, type Stats } from './state';
 
 export const SAVE_KEY = 'catchandsell.save.v1';
@@ -107,6 +108,9 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
     golds: Object.fromEntries(Object.entries(numbers(data.golds)).filter(([id]) => getSpecies(id))),
     goldTank: strings(data.goldTank).filter((id) => isObj(data.aquarium) && isNum(data.aquarium[id])),
     treasures: strings(data.treasures).filter((id) => getTreasure(id)),
+    wish: parseWish(data.wish),
+    wishWait: isNum(data.wishWait) ? data.wishWait : fresh.wishWait,
+    wishes: count(data.wishes),
     luck: Math.min(3, count(data.luck)),
     special: isObj(data.special) && typeof data.special.date === 'string' && typeof data.special.speciesId === 'string' && getSpecies(data.special.speciesId) ? { date: data.special.date, speciesId: data.special.speciesId } : null,
   };
@@ -174,7 +178,7 @@ export function saveState(storage: StorageLike | null, state: GameState): boolea
     const raw = serializeState(state);
     storage?.setItem(SAVE_KEY, raw);
     storage?.setItem(COPY_KEY, raw);
-    storage?.setItem(EXTRAS_KEY, JSON.stringify({ caught: state.stats.caught, golds: state.golds, goldTank: state.goldTank, treasures: state.treasures, luck: state.luck }));
+    storage?.setItem(EXTRAS_KEY, JSON.stringify({ caught: state.stats.caught, golds: state.golds, goldTank: state.goldTank, treasures: state.treasures, wishes: state.wishes, luck: state.luck }));
     return !!storage;
   } catch {
     return false;

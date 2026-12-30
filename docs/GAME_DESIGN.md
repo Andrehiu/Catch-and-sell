@@ -1,4 +1,4 @@
-# Catch & Sell: game design (v1.1)
+# Catch & Sell: game design (v1.2)
 
 ## Pitch
 A relaxed phone game. Grandma left you her fish shop, a rowboat and a logbook with six empty pages: the legendary fish she saw and never landed.
@@ -26,6 +26,7 @@ Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, 
 - **Interruptions:** the fight waits while a card or another screen is open.
 - **Perfect catch:** the marker (almost) never leaves the green. +25% price.
 - **Day and night:** 3 min day, 2 min night, play time only. Some fish bite only by day or only at night. The Midnight Trench is always dark.
+- **Trophy size:** 115% of the usual length or more. The shadow is bigger too. The logbook marks each kind.
 
 ## Rarity
 Common 60%, Uncommon 25%, Rare 10%, Epic 4% before the rod's luck. Legends are outside this table: they bite only once a water's other five are found, in the right part of the day, with a chance that rises on every catch until it is landed. The first of each goes straight to the aquarium, so it can't be sold by accident.
@@ -45,10 +46,13 @@ The 30 ordinary fish are real and so are their facts. The six legends are made u
 
 ## People
 One fish a day, picked by the date, sells for double (from the second boat on).
+**Wishes:** once you have sold 8 fish, a regular comes with a wish every 90 s of play, one at a time: a riddle about one fish, a length, a time of day, a way of fighting, a water, or a perfect catch. It is always something you have already met, mostly from the water you are in. The shop sets the best fitting fish aside; you hand it over for its price, a bonus and a heart. Clues: `src/data/wishes.ts`.
+**Gifts:** at nine hearts a regular's present stands in the shop for good.
+
 Six regulars, up to three requests at a time. A request fills as those fish sell. Each one filled gives a heart; hearts open their story at 1, 4 and 9.
 
 ## Pacing
-A bot that never misses reaches the boats at about 6, 22, 54, 107 and 161 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
+A bot that never misses reaches the boats at about 6, 21, 54, 98 and 155 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
 
 ## Saving
 On the phone only (`localStorage`), after every change (`src/game/save.ts`). Safety nets: a second copy (survives a rollback to an older version), a one-time copy of a pre-1.0 save, a save this version can't read is set aside, and a tab that is out of date stops saving.

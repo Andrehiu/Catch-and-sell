@@ -10,6 +10,7 @@ import { isNight, isRaining } from './daytime';
 import { GOLDEN_CHANCE, priceFor, rollCatch, rollSize, type CaughtFish } from './fish';
 import { metricValue } from './goals';
 import { bitesNow, poolFor, type RollOptions } from './rarity';
+import { grants, makeWish, type Wish } from './wish';
 import { School, type Shadow } from './school';
 import { pickOne, type Rng } from './rng';
 import { createDefaultState, localDateKey, type FishRequest, type GameState } from './state';
@@ -18,7 +19,7 @@ export interface Sale {
   fish: CaughtFish;
   price: number;
   /** Set when this sale finished a customer's request. */
-  finished?: FishRequest;
+  finished?: { customer: string; bonus: number };
 }
 
 export interface CatchResult {
@@ -33,6 +34,7 @@ export type GameEvent =
   | { type: 'goal'; goal: GoalDef }
   | { type: 'letter'; letter: LetterDef }
   | { type: 'request'; request: FishRequest }
+  | { type: 'wish'; wish: Wish }
   | { type: 'story'; customer: string };
 
 export const MAX_REQUESTS = 3;
@@ -45,6 +47,8 @@ const GOLDEN_FROM = 25;
 const RAIN_BITE = 0.65;
 export const SPECIAL_FACTOR = 2;
 export const REQUEST_EVERY_SEC = 45;
+/** Play time between one wish and the next. */
+export const WISH_EVERY_SEC = 90;
 /** Sales while away stop counting after this long (the cooler empties well before that). */
 const MAX_AWAY_SEC = 24 * 3600;
 
@@ -288,7 +292,7 @@ export class Game {
   /** Sell the oldest fish in the cooler (never the one on the catch card). */
   sellOldest(): Sale | null {
     const s = this.state;
-    const i = s.cooler.findIndex((f) => f !== this.held);
+    const aside = this.wishFish, i = s.cooler.findIndex((f) => f !== this.held && f !== aside);
     if (i < 0) return null;
     const [fish] = s.cooler.splice(i, 1);
     const price = this.price(fish);
@@ -300,12 +304,59 @@ export class Game {
       s.requests.splice(s.requests.indexOf(req), 1);
       this.earn(req.bonus);
       s.stats.requests++;
-      const hearts = (s.friends[req.customer] = (s.friends[req.customer] ?? 0) + 1);
-      if ((STORY_HEARTS as readonly number[]).includes(hearts)) this.events.push({ type: 'story', customer: req.customer });
+      this.addHeart(req.customer);
       sale.finished = req;
     }
     this.emit();
     return sale;
+  }
+
+  private addHeart(customer: string): void {
+    const { friends } = this.state, hearts = (friends[customer] = (friends[customer] ?? 0) + 1);
+    if ((STORY_HEARTS as readonly number[]).includes(hearts)) this.events.push({ type: 'story', customer });
+  }
+
+  // ---- wishes ----
+  /** The best fish in the cooler that grants the wish. The shop sets it aside until you hand it over. */
+  get wishFish(): CaughtFish | null {
+    const { wish, cooler } = this.state;
+    if (!wish) return null;
+    return cooler.filter((f) => grants(wish, f)).sort((a, b) => this.price(b) - this.price(a))[0] ?? null;
+  }
+
+  /** Hand the fish over: its price, the bonus and a heart. */
+  grantWish(): Sale | null {
+    const s = this.state, fish = this.wishFish, wish = s.wish;
+    if (!fish || !wish || fish === this.held) return null;
+    s.cooler.splice(s.cooler.indexOf(fish), 1);
+    const price = this.price(fish);
+    this.earn(price + wish.bonus);
+    s.stats.sold++;
+    s.wishes++;
+    this.addHeart(wish.customer);
+    this.endWish();
+    return { fish, price, finished: { customer: wish.customer, bonus: wish.bonus } };
+  }
+
+  passWish(): void {
+    if (this.state.wish) this.endWish();
+  }
+
+  private endWish(): void {
+    this.state.wish = null;
+    this.state.wishWait = WISH_EVERY_SEC;
+    this.emit();
+  }
+
+  /** Someone wishes for something the player has already met, in a water they can reach. */
+  addWish(): boolean {
+    const s = this.state, open = REGIONS.filter((r) => this.regionOpen(r.id));
+    const met = open.flatMap((r) => speciesInRegion(r.id)).filter((f) => s.dex[f.id] && f.rarity !== 'legendary' && f.rarity !== 'epic');
+    if (s.wish || met.length < 3) return false;
+    const near = met.filter((f) => f.region === s.region), sp = pickOne(this.rng, near.length && this.rng() < 0.8 ? near : met); // mostly from the water you are in
+    s.wish = makeWish(this.rng, pickOne(this.rng, CUSTOMERS).id, sp);
+    this.events.push({ type: 'wish', wish: s.wish });
+    return true;
   }
 
   private earn(coins: number): void {
@@ -318,7 +369,8 @@ export class Game {
   }
 
   private get sellable(): number {
-    return this.state.cooler.length - (this.held && this.state.cooler.includes(this.held) ? 1 : 0);
+    const { cooler } = this.state, aside = this.wishFish;
+    return cooler.filter((f) => f !== this.held && f !== aside).length;
   }
 
   /** Advance the shop. One fish per interval while there is something to sell; no banked time. */
@@ -363,6 +415,10 @@ export class Game {
   tick(dtSec: number): void {
     const s = this.state;
     s.clock += dtSec;
+    if (!s.wish && s.stats.sold >= 8 && (s.wishWait -= dtSec) <= 0) {
+      s.wishWait = WISH_EVERY_SEC;
+      if (this.addWish()) this.emit();
+    }
     if (s.requests.length >= MAX_REQUESTS || s.stats.sold < 3) return;
     s.requestWait -= dtSec;
     if (s.requestWait <= 0) {

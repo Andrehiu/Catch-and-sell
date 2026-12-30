@@ -1,3 +1,4 @@
+import type { Wish } from './wish';
 import { DEFAULT_REGION, type RegionId } from '../data/regions';
 import type { CaughtFish } from './fish';
 
@@ -67,6 +68,10 @@ export interface GameState {
   treasures: string[];
   /** Added in v1.1. Perfect catches towards the next lucky shadow (0..3). */
   luck: number;
+  /** Added in v1.2. What a regular hopes for right now, seconds of play until the next one asks, and wishes granted so far. */
+  wish: Wish | null;
+  wishWait: number;
+  wishes: number;
   /** Added in v1.1. The fish that sells for double today. */
   special: { date: string; speciesId: string } | null;
 }
@@ -106,5 +111,8 @@ export function createDefaultState(now: Date = new Date()): GameState {
     treasures: [],
     luck: 0,
     special: null,
+    wish: null,
+    wishWait: 60,
+    wishes: 0,
   };
 }

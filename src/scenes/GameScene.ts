@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
-import { THEME, art, setArt } from '../art/manifest';
+import { customerArt, THEME, art, setArt } from '../art/manifest';
 import { Audio } from '../audio/audio';
+import { CUSTOMERS } from '../data/customers';
 import { LETTERS } from '../data/letters';
 import type { UpgradeId } from '../data/upgrades';
 import { isDebug, makeConfig } from '../game/config';
@@ -193,6 +194,7 @@ export class GameScene extends Phaser.Scene {
     const { core } = this, n = core.coolerCount;
     this.coolerText.setText(`Cooler ${n}/${core.coolerCapacity}`).setColor(core.coolerFull ? THEME.accent : THEME.ink);
     this.tabParts.get('harbour')!.dot.setVisible(UPGRADE_IDS.some((id) => core.canBuy(id)));
+    this.tabParts.get('shop')!.dot.setVisible(!!core.wishFish);
     this.tabParts.get('logbook')!.dot.setVisible(core.unreadLetters > 0);
     this.views[this.tab].refresh();
   }
@@ -240,6 +242,7 @@ export class GameScene extends Phaser.Scene {
       if (e.type === 'goal') { this.audio.play('goal'); this.toast(`${e.goal.title}: +${fmt(e.goal.reward)}`, 'ui.trophy'); }
       else if (e.type === 'letter') showLetter(this.app(), e.letter);
       else if (e.type === 'story') showStory(this.app(), e.customer);
+      else if (e.type === 'wish') this.toast(`${CUSTOMERS.find((c) => c.id === e.wish.customer)!.name} has a wish. See the shop`, customerArt(e.wish.customer));
       else if (e.type === 'request' && this.core.firstTime('request')) this.toast('A customer has a request. See the shop', 'ui.ic_shop');
     }
   }
@@ -254,7 +257,7 @@ export class GameScene extends Phaser.Scene {
     if (this.coinText.text !== s) fit(this.coinText.setText(s), 100);
   }
 
-  private get toastY(): number { return this.tab === 'harbour' || this.tab === 'logbook' ? TOAST_LOW_Y : TOAST_Y; }
+  private get toastY(): number { return this.tab === 'harbour' || this.tab === 'logbook' ? TOAST_LOW_Y : this.tab === 'shop' && this.core.state.wish ? TOAST_Y + 36 : TOAST_Y; }
 
   private runToasts(dt: number): void {
     if (this.toastLeft > 0) {

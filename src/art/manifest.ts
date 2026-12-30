@@ -43,7 +43,7 @@ const UI: Record<string, [number, number]> = {
   angler: [240, 190], angler_1: [240, 190], angler_2: [240, 190], angler_3: [240, 190], angler_4: [240, 190], angler_5: [240, 190],
   bobber: [36, 48], coin: [48, 48], moon: [110, 110], sparkle: [32, 32], bubble: [24, 24], heart: [32, 32],
   boat_skiff: [200, 120], boat_riverboat: [200, 120], boat_icebreaker: [200, 120], boat_cruiser: [200, 120], boat_submersible: [200, 120],
-  up_rod: [96, 96], up_bait: [96, 96], up_cooler: [96, 96], up_counter: [96, 96], up_sign: [96, 96], letter: [96, 96], trophy: [96, 96], chest: [100, 100],
+  up_rod: [96, 96], up_bait: [96, 96], up_cooler: [96, 96], up_counter: [96, 96], up_sign: [96, 96], letter: [96, 96], trophy: [96, 96], gift_mei: [100, 100], gift_tomas: [100, 120], gift_pip: [100, 80], gift_ingrid: [70, 120], gift_oba: [110, 80], gift_cat: [130, 70], chest: [100, 100],
 };
 const ICONS = ['fish', 'shop', 'upgrades', 'aquarium', 'logbook', 'gear', 'map', 'sun', 'moon', 'lock', 'check'];
 
@@ -51,6 +51,7 @@ export const fishArt = (speciesId: string) => `fish.${speciesId}`;
 export const fishSmallArt = (speciesId: string) => `fish_s.${speciesId}`;
 export const sceneArt = (id: string) => `scene.${id}`;
 export const thumbArt = (id: string) => `thumb.${id}`;
+export const giftArt = (customer: string) => `ui.gift_${customer}`;
 export const treasureArt = (id: string) => `ui.tr_${id}`;
 export const customerArt = (id: string) => `ui.cust_${id}`;
 /** Pictures of the boats you can buy, by tier (tier 0 is the rowboat you start with). */

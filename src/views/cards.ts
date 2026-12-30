@@ -7,6 +7,7 @@ import { getRarity } from '../data/rarities';
 import { REGIONS, getRegion, type RegionId } from '../data/regions';
 import type { TreasureDef } from '../data/treasures';
 import { getUpgrade } from '../data/upgrades';
+import { GIANT_FACTOR, isGiant } from '../game/fish';
 import { FIGHT } from '../game/fishing';
 import type { App } from '../ui/app';
 import { Button, fit, fmt, text, title, wrap } from '../ui/kit';
@@ -58,7 +59,7 @@ export function showFish(app: App, id: string): void {
     c.add(text(c.scene, 0, 246, `${getRarity(sp.rarity).label}, ${region.name}`, 15, RARITY_COLOR[sp.rarity]));
     const kept = app.core.state.aquarium[id];
     const unknown = sp.rarity === 'legendary' ? (app.core.rumourHeard(sp.region) ? 'It is out there. Keep casting.' : 'Meet the five other fish here first.') : app.core.regionOpen(sp.region) ? 'Not caught yet.' : `You need the ${getUpgrade('boat').tiers[REGIONS.indexOf(region)].name} to get there.`;
-    const lines = got ? [sp.fact, '', `Caught ${got.count}, biggest ${got.bestSizeCm} cm`, `${when}. ${FIGHT[sp.fight].label}.`, app.core.state.golds[id] ? `Golden ones: ${app.core.state.golds[id]}` : '', kept ? `In your tank: ${app.core.state.goldTank.includes(id) ? 'golden, ' : ''}${kept} cm` : ''].filter((l, i) => l || i === 1) : [unknown, '', `${when}.`];
+    const lines = got ? [sp.fact, '', `Caught ${got.count}, biggest ${got.bestSizeCm} cm`, sp.rarity === 'legendary' ? '' : isGiant({ speciesId: id, sizeCm: got.bestSizeCm }) ? 'That one is trophy size!' : `Trophy size: ${Math.ceil(sp.avgSizeCm * GIANT_FACTOR * 10) / 10} cm`, `${when}. ${FIGHT[sp.fight].label}.`, app.core.state.golds[id] ? `Golden ones: ${app.core.state.golds[id]}` : '', kept ? `In your tank: ${app.core.state.goldTank.includes(id) ? 'golden, ' : ''}${kept} cm` : ''].filter((l, i) => l || i === 1) : [unknown, '', `${when}.`];
     const body = c.add(text(c.scene, 0, 268, lines.join('\n').trim(), 16, THEME.soft, wrap(290)).setOrigin(0.5, 0));
     const y = 268 + body.height + 42;
     c.button(y, 'Close', undefined, 'plain');

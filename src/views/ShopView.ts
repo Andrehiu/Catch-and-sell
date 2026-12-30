@@ -1,8 +1,9 @@
 import type Phaser from 'phaser';
-import { RARITY_COLOR, THEME, art, customerArt, fishArt, fishSmallArt, sceneArt, setArt } from '../art/manifest';
-import { CUSTOMERS } from '../data/customers';
+import { RARITY_COLOR, THEME, art, customerArt, fishArt, fishSmallArt, giftArt, sceneArt, setArt } from '../art/manifest';
+import { CUSTOMERS, STORY_HEARTS } from '../data/customers';
 import { getSpecies } from '../data/fish';
 import { MAX_REQUESTS, type Sale } from '../game/game';
+import { wishText } from '../game/wish';
 import type { App, View } from '../ui/app';
 import { Button, CUT, W, drawBar, fit, fmt, panel, text, title, wrap } from '../ui/kit';
 
@@ -30,21 +31,36 @@ export class ShopView implements View {
   private readonly more: Phaser.GameObjects.Text;
   private readonly progress: Phaser.GameObjects.Graphics;
   private readonly fx: Phaser.GameObjects.Container;
+  private readonly gifts: Phaser.GameObjects.Image[];
+  private readonly todayBox: Phaser.GameObjects.Graphics;
+  private readonly wishBox: Phaser.GameObjects.Container;
+  private readonly wishFace: Phaser.GameObjects.Image;
+  private readonly wishLine: Phaser.GameObjects.Text;
+  private readonly wishPay: Phaser.GameObjects.Text;
+  private readonly give: Button;
+  private readonly pass: Button;
   private who = 0;
   private thanksUntil = 0;
   /** Sale animations playing (for end-to-end tests). */
   inFlight = 0;
 
   constructor(private readonly app: App) {
-    const { scene } = app;
+    const { scene, core } = app;
     const bg = art(scene, sceneArt('shop'), 0, -CUT).setOrigin(0, 0);
     this.customer = art(scene, customerArt(CUSTOMERS[0].id), STAND_X, GROUND, 96).setOrigin(0.5, 1);
     this.bubble = scene.add.graphics();
     this.speech = text(scene, STAND_X - 8, 232, '', 13, THEME.ink, wrap(104));
-    const todayBox = panel(scene, 60, 76, 270, 40, THEME.hex.paper, 14, 0.92);
+    const todayBox = this.todayBox = panel(scene, 60, 76, 270, 40, THEME.hex.paper, 14, 0.92);
     this.today = text(scene, W / 2, 96, '', 15);
-    todayBox.setVisible(!SHORT);
-    this.today.setVisible(!SHORT);
+
+    this.gifts = CUSTOMERS.map((c) => art(scene, giftArt(c.id), c.gift.x, c.gift.y - CUT, c.gift.size).setOrigin(0.5, 1));
+    // A regular's wish, at the top of the screen while it lasts
+    this.wishFace = art(scene, customerArt('mei'), 32, 45, 40);
+    this.wishLine = text(scene, 62, 37, '', 14, THEME.ink, wrap(204, 'left')).setOrigin(0, 0.5);
+    this.wishPay = text(scene, 62, 76, '', 13, THEME.good).setOrigin(0, 0.5);
+    this.give = new Button(scene, 311, 45, 86, 50, 'Give', () => this.grant(), { size: 18 });
+    this.pass = new Button(scene, 317, 45, 70, 48, 'Pass', () => core.passWish(), { look: 'quiet', size: 14 });
+    this.wishBox = scene.add.container(14, 60, [panel(scene, 0, 0, 362, 90, THEME.hex.paper, 16, 0.97), this.wishFace, this.wishLine, this.wishPay, this.give.root, this.pass.root]);
 
     const board = panel(scene, 14, 418 - CUT, 362, 218);
     const boardTitle = title(scene, 30, 438 - CUT, 'Requests', 18).setOrigin(0, 0.5);
@@ -63,8 +79,8 @@ export class ShopView implements View {
     this.more = text(scene, 30, 741 - CUT, '', 13, THEME.soft).setOrigin(0, 0.5);
     this.fx = scene.add.container(0, 0);
     this.root = scene.add.container(0, 0, [
-      bg, this.customer, this.bubble, this.speech, todayBox, this.today, board, boardTitle, this.boardSub, ...this.rows.map((r) => r.box),
-      coolerBox, this.coolerTitle, this.progress, grid, ...this.slots, this.more, this.fx,
+      bg, ...this.gifts, this.customer, this.bubble, this.speech, todayBox, this.today, board, boardTitle, this.boardSub, ...this.rows.map((r) => r.box),
+      coolerBox, this.coolerTitle, this.progress, grid, ...this.slots, this.more, this.fx, this.wishBox,
     ]);
     this.refresh();
   }
@@ -84,10 +100,21 @@ export class ShopView implements View {
   }
 
   refresh(): void {
-    const { core } = this.app, s = core.state;
+    const { core } = this.app, s = core.state, { wish } = s, ready = core.wishFish, tight = SHORT || !!wish;
+    this.gifts.forEach((g, i) => g.setVisible((s.friends[CUSTOMERS[i].id] ?? 0) >= STORY_HEARTS[2] && !(CUSTOMERS[i].id === 'cat' && this.who === i)));
+    this.todayBox.setVisible(!tight);
+    this.today.setVisible(!tight);
+    this.wishBox.setVisible(!!wish);
+    if (wish) {
+      setArt(this.wishFace, customerArt(wish.customer), 40);
+      this.wishLine.setText(`${CUSTOMERS.find((c) => c.id === wish.customer)!.name} wishes for ${wishText(wish)}`);
+      fit(this.wishPay.setText(ready ? `Set aside: ${getSpecies(ready.speciesId)!.name}` : `+${fmt(wish.bonus)} coins and a heart`), 204);
+      this.give.setVisible(!!ready);
+      this.pass.setVisible(!ready);
+    }
     this.today.setText(`Earned today: ${fmt(core.todayCoins())} coins`);
     const star = core.special ? getSpecies(core.special)!.name : '';
-    fit(this.boardSub.setText(star ? `${SHORT ? `Today ${fmt(core.todayCoins())}. ` : ''}Double${SHORT ? '' : ' today'}: ${star}` : SHORT ? `Earned today: ${fmt(core.todayCoins())}` : 'Filled as those fish sell'), 222);
+    fit(this.boardSub.setText(star ? `${tight ? `Today ${fmt(core.todayCoins())}. ` : ''}Double${tight ? '' : ' today'}: ${star}` : tight ? `Earned today: ${fmt(core.todayCoins())}` : 'Filled as those fish sell'), 222);
     this.rows.forEach((r, i) => {
       const q = s.requests[i];
       (r.box.getData('filled') as Phaser.GameObjects.Image[]).forEach((o) => o.setVisible(!!q));
@@ -108,13 +135,22 @@ export class ShopView implements View {
     if (performance.now() > this.thanksUntil) this.say(n ? this.line() : 'No fish today?');
   }
 
+  private grant(): void {
+    const sale = this.app.core.grantWish();
+    if (!sale) return;
+    this.app.audio.play('goal');
+    this.playSale(sale);
+  }
+
   private line(): string {
     const c = CUSTOMERS[this.who], q = this.app.core.state.requests.find((r) => r.customer === c.id);
     return q ? c.ask.replace('{fish}', plural(q.need - q.have, getSpecies(q.speciesId)!.name)) : ['Fresh today?', 'Ooh, that one!', 'Smells like the sea.', 'My favourite shop.', 'Just looking. Maybe.', 'Mrrp.'][this.who];
   }
 
   private say(s: string): void {
+    if (SHORT && this.app.core.state.wish) s = ''; // the wish is where the bubble would be
     this.speech.setText(s);
+    if (!s) { this.bubble.clear(); return; }
     const w = Math.max(70, this.speech.width + 20), h = this.speech.height + 14;
     if (SHORT) {
       const x = 170, y = 108;

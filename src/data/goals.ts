@@ -1,5 +1,5 @@
 /** Small milestones with a coin reward. `metric` is read by metricValue() in src/game/goals.ts. */
-export type Metric = 'caught' | 'sold' | 'earned' | 'perfect' | 'requests' | 'nightCaught' | 'species' | 'legends' | 'kept' | 'regions' | 'friends' | 'rareCaught' | 'golden' | 'treasures';
+export type Metric = 'caught' | 'sold' | 'earned' | 'perfect' | 'requests' | 'nightCaught' | 'species' | 'legends' | 'kept' | 'regions' | 'friends' | 'rareCaught' | 'golden' | 'treasures' | 'wishes' | 'giants';
 
 export interface GoalDef {
   id: string;
@@ -29,6 +29,9 @@ export const GOALS: readonly GoalDef[] = [
   g('keep10', 'Keep 10 species in the aquarium', 'kept', 10, 4000),
   g('golden1', 'Catch a golden fish', 'golden', 1, 1500),
   g('treasure1', 'Bring up a treasure', 'treasures', 1, 300),
+  g('wish1', 'Grant a wish at the shop', 'wishes', 1, 150),
+  g('giant3', 'Land 3 kinds at trophy size', 'giants', 3, 500),
+  g('wish10', 'Grant 10 wishes', 'wishes', 10, 3000),
   g('region4', 'Reach 4 regions', 'regions', 4, 5000),
   g('species20', 'Discover 20 species', 'species', 20, 8000),
   g('friends', 'Earn a heart from every regular', 'friends', 6, 10000),
@@ -37,8 +40,11 @@ export const GOALS: readonly GoalDef[] = [
   g('sell400', 'Sell 400 fish', 'sold', 400, 15000),
   g('species30', 'Discover all 30 real species', 'species', 30, 30000),
   g('keep30', 'Keep 30 species in the aquarium', 'kept', 30, 40000),
+  g('wish25', 'Grant 25 wishes', 'wishes', 25, 15000),
+  g('giant15', 'Land 15 kinds at trophy size', 'giants', 15, 15000),
   g('treasure8', 'Find all 8 treasures', 'treasures', 8, 25000),
   g('golden12', 'Catch 12 kinds of golden fish', 'golden', 12, 50000),
   g('legend6', 'Catch all six legendary fish', 'legends', 6, 60000),
+  g('giant30', 'Land all 30 real fish at trophy size', 'giants', 30, 100000),
   g('golden36', 'Catch all 30 real fish in gold', 'golden', 30, 500000),
 ];

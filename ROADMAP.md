@@ -4,10 +4,24 @@
 - **Live:** v1.1 (commit 1225ea6).
 - **Roll back to:** 00a2b42 (v1.0 plus boats). v1.1 progress survives it, except that golden fish still in the cooler sell as ordinary ones.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
-- **Next:** the owner's playtest notes; an impatient mode for the bot; then pacing and reel feel from what a person says, not the bot.
+- **Built, not live:** v1.2, brief below, on `claude/great-hamilton-eh0tbb`.
+- **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
+
+## v1.2: at the counter
+- **Goal:** the shop half gets choices too, and what you know about fish pays off.
+- **Why:** after v1.1 fishing had choices, but the shop still ran itself.
+- **Done looks like:** a regular comes with a wish (a riddle, a size, a time of day …); the fitting fish is set aside and you hand it over; nine hearts bring that regular's gift into the shop; big fish look big in the water and earn a trophy mark; a bot still finishes in 2 to 5 hours.
+- **Out of scope:** new waters, new packages, online features, redecorating the shop by hand.
+- **Risks:** the set-aside fish must never block the shop or get lost; hearts come faster, so the regulars' stories do too; the save gains three fields.
+
+Choices made for the owner (option not taken):
+1. A wish never runs out; "Pass" sends it away (a timer, which would punish a break).
+2. The shop sets the best fitting fish aside by itself (you pick it out of the cooler).
+3. Gifts are decoration only (a price bonus).
+4. Trophy size is 115% of a fish's usual length, about 1 catch in 8 (a weight or a second prize).
 
 ## v1.1: look into the water
 - **Goal:** every cast is a choice, and there is something to hunt after the story ends.
