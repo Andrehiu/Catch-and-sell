@@ -367,7 +367,7 @@ export class FishView implements View {
     const caught = this.resultOpen && s.outcome === 'caught', reeling = s.phase === 'reeling', full = !core.canCast(), learning = core.state.stats.caught < 3;
     let head = 'Ready to cast', sub = '', label = 'Cast', on = true;
     if (this.resultOpen && !caught) { head = s.outcome === 'lost' ? 'It swam off' : 'Too late, it got away'; sub = learning ? 'Hold moves the marker right. Letting go moves it left.' : 'No harm done. Cast again.'; on = false; }
-    else if (caught) { head = 'Nice catch!'; sub = s.fish?.perfect && core.state.luck >= PERFECTS_FOR_LUCK ? 'Three perfect catches: a lucky shadow is coming.' : s.fish && core.wishFish === s.fish ? `Set aside for ${this.wisher()}, at the shop.` : this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
+    else if (caught) { head = 'Nice catch!'; sub = s.fish?.perfect && core.state.luck >= PERFECTS_FOR_LUCK ? 'Three perfect catches: a lucky shadow is coming.' : s.fish && core.fitsWish(s.fish) ? `${this.wisher()} wished for one like this. The shop will set it aside.` : this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
     else if (s.phase === 'waiting') { head = 'Waiting for a bite'; sub = 'When the bobber dives, tap anywhere.'; label = 'Wait for it…'; on = false; }
     else if (s.phase === 'bite') { head = 'A bite!'; sub = 'Tap now!'; label = 'Hook it!'; }
     else if (reeling && learning) {

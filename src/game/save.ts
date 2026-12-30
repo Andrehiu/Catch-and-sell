@@ -109,7 +109,7 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
     goldTank: strings(data.goldTank).filter((id) => isObj(data.aquarium) && isNum(data.aquarium[id])),
     treasures: strings(data.treasures).filter((id) => getTreasure(id)),
     wish: parseWish(data.wish),
-    wishWait: isNum(data.wishWait) ? data.wishWait : fresh.wishWait,
+    wishWait: isNum(data.wishWait) ? Math.min(90, data.wishWait) : fresh.wishWait,
     wishes: count(data.wishes),
     luck: Math.min(3, count(data.luck)),
     special: isObj(data.special) && typeof data.special.date === 'string' && typeof data.special.speciesId === 'string' && getSpecies(data.special.speciesId) ? { date: data.special.date, speciesId: data.special.speciesId } : null,

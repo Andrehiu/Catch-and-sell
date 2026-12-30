@@ -61,6 +61,20 @@ describe('wishes', () => {
     expect(g.grantWish()).not.toBeNull();
   });
 
+  it('a better match on the catch card does not cost you the one set aside', () => {
+    const g = game({ wish: { ...codWish, kind: 'water', value: 'coral_bay' }, cooler: [scad()] }), big = { speciesId: 'giant_trevally', sizeCm: 90 };
+    g.addCatch(big, true);
+    g.tickShop(3600);
+    expect(g.keep(big)).toBe(true);
+    expect(g.wishFish).toEqual(scad());
+  });
+
+  it('a fish handed over also counts for a request', () => {
+    const g = game({ wish: codWish, cooler: [cod()], requests: [{ customer: 'pip', speciesId: 'atlantic_cod', need: 1, have: 0, bonus: 70 }] });
+    expect(g.grantWish()!.finished!.bonus).toBe(270);
+    expect(g.state).toMatchObject({ requests: [], friends: { mei: 1, pip: 1 } });
+  });
+
   it('someone asks once the shop is known, one wish at a time', () => {
     const dex = Object.fromEntries(['yellowstripe_scad', 'indian_mackerel', 'mangrove_jack'].map((id) => [id, { count: 1, bestSizeCm: 20 }]));
     const g = game({ dex }), stats = { ...createDefaultState().stats, sold: 8 };
@@ -79,7 +93,8 @@ describe('wishes', () => {
   it('survives a reload; nonsense does not', () => {
     const g = game({ wish: codWish, wishes: 4 });
     expect(parseSave(serializeState(g.state))).toMatchObject({ wish: codWish, wishes: 4 });
-    for (const bad of [{ ...codWish, customer: 'x' }, { ...codWish, kind: 'toString' }, { ...codWish, value: 'constructor' }, { ...codWish, bonus: null }, 7, { ...codWish, kind: 'longer', value: 'a' }]) expect(parseWish(bad)).toBeNull();
+    for (const bad of [{ ...codWish, customer: 'x' }, { ...codWish, kind: 'toString' }, { ...codWish, value: 'constructor' }, { ...codWish, bonus: null }, 7, { ...codWish, kind: 'longer', value: 'a' }, { ...codWish, kind: ['riddle'] }, { ...codWish, kind: 'longer', value: 599 }]) expect(parseWish(bad)).toBeNull();
+    expect(parseSave(serializeState({ ...g.state, wishWait: 1e12 })).wishWait).toBeLessThanOrEqual(90);
   });
 });
 

@@ -299,16 +299,21 @@ export class Game {
     this.earn(price);
     s.stats.sold++;
     const sale: Sale = { fish, price };
-    const req = s.requests.find((r) => r.speciesId === fish.speciesId);
-    if (req && ++req.have >= req.need) {
-      s.requests.splice(s.requests.indexOf(req), 1);
-      this.earn(req.bonus);
-      s.stats.requests++;
-      this.addHeart(req.customer);
-      sale.finished = req;
-    }
+    const req = this.fillRequest(fish);
+    if (req) sale.finished = req;
     this.emit();
     return sale;
+  }
+
+  /** Count a sold fish towards a request; returns the request if that finished it. */
+  private fillRequest(fish: CaughtFish): FishRequest | null {
+    const s = this.state, req = s.requests.find((r) => r.speciesId === fish.speciesId);
+    if (!req || ++req.have < req.need) return null;
+    s.requests.splice(s.requests.indexOf(req), 1);
+    this.earn(req.bonus);
+    s.stats.requests++;
+    this.addHeart(req.customer);
+    return req;
   }
 
   private addHeart(customer: string): void {
@@ -317,26 +322,29 @@ export class Game {
   }
 
   // ---- wishes ----
-  /** The best fish in the cooler that grants the wish. The shop sets it aside until you hand it over. */
+  /** The best fish in the cooler that grants the wish (not the one on the open catch card). The shop sets it aside until you hand it over. */
   get wishFish(): CaughtFish | null {
     const { wish, cooler } = this.state;
     if (!wish) return null;
-    return cooler.filter((f) => grants(wish, f)).sort((a, b) => this.price(b) - this.price(a))[0] ?? null;
+    return cooler.filter((f) => f !== this.held && grants(wish, f)).sort((a, b) => this.price(b) - this.price(a))[0] ?? null;
   }
 
   /** Hand the fish over: its price, the bonus and a heart. */
   grantWish(): Sale | null {
     const s = this.state, fish = this.wishFish, wish = s.wish;
-    if (!fish || !wish || fish === this.held) return null;
+    if (!fish || !wish) return null;
     s.cooler.splice(s.cooler.indexOf(fish), 1);
     const price = this.price(fish);
     this.earn(price + wish.bonus);
     s.stats.sold++;
     s.wishes++;
     this.addHeart(wish.customer);
+    const also = this.fillRequest(fish);
     this.endWish();
-    return { fish, price, finished: { customer: wish.customer, bonus: wish.bonus } };
+    return { fish, price, finished: { customer: wish.customer, bonus: wish.bonus + (also?.bonus ?? 0) } };
   }
+
+  fitsWish(fish: CaughtFish): boolean { return !!this.state.wish && grants(this.state.wish, fish); }
 
   passWish(): void {
     if (this.state.wish) this.endWish();
@@ -351,7 +359,8 @@ export class Game {
   /** Someone wishes for something the player has already met, in a water they can reach. */
   addWish(): boolean {
     const s = this.state, open = REGIONS.filter((r) => this.regionOpen(r.id));
-    const met = open.flatMap((r) => speciesInRegion(r.id)).filter((f) => s.dex[f.id] && f.rarity !== 'legendary' && f.rarity !== 'epic');
+    const epic = this.rng() < 0.15; // now and then a hard one
+    const met = open.flatMap((r) => speciesInRegion(r.id)).filter((f) => s.dex[f.id] && f.rarity !== 'legendary' && (epic || f.rarity !== 'epic'));
     if (s.wish || met.length < 3) return false;
     const near = met.filter((f) => f.region === s.region), sp = pickOne(this.rng, near.length && this.rng() < 0.8 ? near : met); // mostly from the water you are in
     s.wish = makeWish(this.rng, pickOne(this.rng, CUSTOMERS).id, sp);

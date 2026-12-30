@@ -18,7 +18,8 @@ const PAY: Record<Wish['kind'], number> = { riddle: 2.5, longer: 1.5, day: 1.5, 
 /** A wish that `sp` can grant, so it is always possible. */
 export function makeWish(rng: Rng, customer: string, sp: FishSpecies): Wish {
   const region = getRegion(sp.region);
-  const kinds: Array<Wish['kind']> = ['riddle', 'riddle', 'longer', 'fight', 'perfect', 'water'];
+  const kinds: Array<Wish['kind']> = ['riddle', 'riddle', 'fight', 'perfect', 'water'];
+  if (sp.avgSizeCm >= 25) kinds.push('longer'); // below that, nearly any fish would do
   if (sp.when && !region.dark) kinds.push(sp.when);
   const kind = pickOne(rng, kinds);
   const value = kind === 'riddle' ? sp.id : kind === 'longer' ? Math.max(5, Math.floor(sp.avgSizeCm / 5) * 5) : kind === 'fight' ? sp.fight : kind === 'water' ? sp.region : '';
@@ -55,9 +56,9 @@ export function wishText(wish: Wish): string {
 export function parseWish(v: unknown): Wish | null {
   if (typeof v !== 'object' || v === null) return null;
   const { customer, kind, value, bonus } = v as Wish;
-  if (!CUSTOMERS.some((c) => c.id === customer) || !Object.hasOwn(PAY, kind) || !Number.isFinite(bonus) || bonus < 0) return null;
+  if (!CUSTOMERS.some((c) => c.id === customer) || typeof kind !== 'string' || !Object.hasOwn(PAY, kind) || !Number.isFinite(bonus) || bonus < 0) return null;
   const ok = kind === 'riddle' ? typeof value === 'string' && Object.hasOwn(RIDDLES, value)
-    : kind === 'longer' ? typeof value === 'number' && value > 0 && value < 600
+    : kind === 'longer' ? typeof value === 'number' && value > 0 && value <= 500
     : kind === 'fight' ? typeof value === 'string' && Object.hasOwn(FIGHT_WISH, value)
     : kind === 'water' ? isRegionId(value) : true;
   return ok ? { customer, kind, value: value ?? '', bonus: Math.floor(bonus) } : null;

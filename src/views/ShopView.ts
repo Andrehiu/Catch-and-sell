@@ -31,6 +31,8 @@ export class ShopView implements View {
   private readonly more: Phaser.GameObjects.Text;
   private readonly progress: Phaser.GameObjects.Graphics;
   private readonly fx: Phaser.GameObjects.Container;
+  /** Marks the fish set aside for the wish. */
+  private readonly heart: Phaser.GameObjects.Image;
   private readonly gifts: Phaser.GameObjects.Image[];
   private readonly todayBox: Phaser.GameObjects.Graphics;
   private readonly wishBox: Phaser.GameObjects.Container;
@@ -55,12 +57,13 @@ export class ShopView implements View {
 
     this.gifts = CUSTOMERS.map((c) => art(scene, giftArt(c.id), c.gift.x, c.gift.y - CUT, c.gift.size).setOrigin(0.5, 1));
     // A regular's wish, at the top of the screen while it lasts
-    this.wishFace = art(scene, customerArt('mei'), 32, 45, 40);
-    this.wishLine = text(scene, 62, 37, '', 14, THEME.ink, wrap(204, 'left')).setOrigin(0, 0.5);
-    this.wishPay = text(scene, 62, 76, '', 13, THEME.good).setOrigin(0, 0.5);
-    this.give = new Button(scene, 311, 45, 86, 50, 'Give', () => this.grant(), { size: 18 });
-    this.pass = new Button(scene, 317, 45, 70, 48, 'Pass', () => core.passWish(), { look: 'quiet', size: 14 });
-    this.wishBox = scene.add.container(14, 60, [panel(scene, 0, 0, 362, 90, THEME.hex.paper, 16, 0.97), this.wishFace, this.wishLine, this.wishPay, this.give.root, this.pass.root]);
+    const h = SHORT ? 78 : 90, mid = h / 2;
+    this.wishFace = art(scene, customerArt('mei'), 32, mid, 40);
+    this.wishLine = text(scene, 62, SHORT ? 32 : 37, '', SHORT ? 13 : 14, THEME.ink, wrap(204, 'left')).setOrigin(0, 0.5);
+    this.wishPay = text(scene, 62, h - 13, '', 13, THEME.good).setOrigin(0, 0.5);
+    this.give = new Button(scene, 311, mid, 86, 50, 'Give', () => this.grant(), { size: 18 });
+    this.pass = new Button(scene, 317, mid, 70, 48, 'Pass', () => core.passWish(), { look: 'quiet', size: 14 });
+    this.wishBox = scene.add.container(14, SHORT ? 55 : 60, [panel(scene, 0, 0, 362, h, THEME.hex.paper, 16, 0.97), this.wishFace, this.wishLine, this.wishPay, this.give.root, this.pass.root]);
 
     const board = panel(scene, 14, 418 - CUT, 362, 218);
     const boardTitle = title(scene, 30, 438 - CUT, 'Requests', 18).setOrigin(0, 0.5);
@@ -76,11 +79,12 @@ export class ShopView implements View {
       grid.fillStyle(THEME.hex.slot, 1).fillRoundedRect(x, SLOT.y, SLOT.size, SLOT.size, 9);
       this.slots.push(art(scene, fishSmallArt('capelin'), x + SLOT.size / 2, SLOT.y + SLOT.size / 2, 38));
     }
+    this.heart = art(scene, 'ui.heart', 0, SLOT.y + 5, 16);
     this.more = text(scene, 30, 741 - CUT, '', 13, THEME.soft).setOrigin(0, 0.5);
     this.fx = scene.add.container(0, 0);
     this.root = scene.add.container(0, 0, [
       bg, ...this.gifts, this.customer, this.bubble, this.speech, todayBox, this.today, board, boardTitle, this.boardSub, ...this.rows.map((r) => r.box),
-      coolerBox, this.coolerTitle, this.progress, grid, ...this.slots, this.more, this.fx, this.wishBox,
+      coolerBox, this.coolerTitle, this.progress, grid, ...this.slots, this.heart, this.more, this.fx, this.wishBox,
     ]);
     this.refresh();
   }
@@ -108,7 +112,7 @@ export class ShopView implements View {
     if (wish) {
       setArt(this.wishFace, customerArt(wish.customer), 40);
       this.wishLine.setText(`${CUSTOMERS.find((c) => c.id === wish.customer)!.name} wishes for ${wishText(wish)}`);
-      fit(this.wishPay.setText(ready ? `Set aside: ${getSpecies(ready.speciesId)!.name}` : `+${fmt(wish.bonus)} coins and a heart`), 204);
+      fit(this.wishPay.setText(ready ? `${getSpecies(ready.speciesId)!.name} is set aside: +${fmt(wish.bonus)}` : `+${fmt(wish.bonus)} and a heart${wish.kind === 'riddle' ? '. Clue: the logbook' : ''}`), 204);
       this.give.setVisible(!!ready);
       this.pass.setVisible(!ready);
     }
@@ -130,8 +134,10 @@ export class ShopView implements View {
     const n = s.cooler.length;
     this.coolerTitle.setText(`Cooler ${n}/${core.coolerCapacity}`);
     this.slots.forEach((img, i) => { const f = s.cooler[i]; img.setVisible(!!f); if (f) setArt(img, fishSmallArt(f.speciesId), 38); });
+    const aside = ready ? s.cooler.indexOf(ready) : -1;
+    this.heart.setVisible(aside >= 0 && aside < SLOT.max).setX(SLOT.x + aside * (SLOT.size + SLOT.gap) + SLOT.size - 6);
     const every = core.sellIntervalSec;
-    this.more.setText(n === 0 ? 'Empty. Go and catch something!' : `${n > SLOT.max ? `+${n - SLOT.max} more. ` : ''}Oldest first, one every ${every < 1 ? every.toFixed(1) : +every.toFixed(1)} s`);
+    this.more.setText(n === 0 ? 'Empty. Go and catch something!' : n === 1 && ready ? 'Set aside for the wish. Hand it over above.' : `${n > SLOT.max ? `+${n - SLOT.max} more. ` : ''}Oldest first, one every ${every < 1 ? every.toFixed(1) : +every.toFixed(1)} s`);
     if (performance.now() > this.thanksUntil) this.say(n ? this.line() : 'No fish today?');
   }
 
@@ -165,7 +171,7 @@ export class ShopView implements View {
   update(): void {
     const { core } = this.app;
     this.progress.clear();
-    if (core.coolerCount) drawBar(this.progress, 180, 663 - CUT, 180, 8, core.saleProgress, THEME.hex.gold);
+    if (core.coolerCount > (core.wishFish ? 1 : 0)) drawBar(this.progress, 180, 663 - CUT, 180, 8, core.saleProgress, THEME.hex.gold);
   }
 
   /** The fish slides over the counter, the customer hops, coins pop, the next customer steps up. */
