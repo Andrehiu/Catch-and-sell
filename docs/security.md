@@ -1,11 +1,11 @@
 # Security (Catch & Sell)
 
-Read by planners before any brief, and by anyone whose change hits a trigger below. The level is set in `security.json`; `npm run check` fails when the code and this file disagree.
+Read before any feature brief, and by anyone whose change hits a trigger below. The level is set in `security.json`; `npm run check` fails when the code and this file disagree.
 
 ## Levels: rules follow what the project touches
 | Level | The project | Adds |
 |---|---|---|
-| `offline` | Loads only its own files; data stays on the device | Privacy scan, guard hook, read-only CI, pinned Actions, lock file, no `eval` |
+| `offline` | Loads only its own files; data stays on the device | Privacy scan, guard hook (where it runs), read-only CI, pinned Actions, lock file, no `eval` |
 | `connected` | Talks to anything else: an API, shared scores, analytics, fonts or scripts from another site | All above, plus: every host listed in `security.json` with a row in Accepted risks; keys never in the app, because anyone can read it; what comes back is untrusted, so it is checked and never inserted as HTML; the project still works when the host is down; `/security-review` before each Owner-ship release |
 | `accounts` | Has sign-in, a server, payments, or stores other people's data | All above, plus: the threat note below filled in before building; every permission rule has a test that tries to break it; the server re-checks all input and limits request rates; keys only in the host's secret store; users can export and delete their data; the law on personal data is checked (Singapore: PDPA); an independent review before the first launch |
 
