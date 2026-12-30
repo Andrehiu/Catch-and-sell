@@ -39,7 +39,8 @@ export const RARITY_TINT: Record<RarityId, number> = {
 interface ArtEntry { file: string; w: number; h: number }
 const e = (file: string, w: number, h: number): ArtEntry => ({ file, w, h });
 const UI: Record<string, [number, number]> = {
-  angler: [240, 190], bobber: [36, 48], coin: [48, 48], moon: [110, 110], sparkle: [32, 32], bubble: [24, 24], heart: [32, 32],
+  angler: [240, 190], angler_1: [240, 190], angler_2: [240, 190], angler_3: [240, 190], angler_4: [240, 190], angler_5: [240, 190],
+  bobber: [36, 48], coin: [48, 48], moon: [110, 110], sparkle: [32, 32], bubble: [24, 24], heart: [32, 32],
   boat_skiff: [200, 120], boat_riverboat: [200, 120], boat_icebreaker: [200, 120], boat_cruiser: [200, 120], boat_submersible: [200, 120],
   up_rod: [96, 96], up_bait: [96, 96], up_cooler: [96, 96], up_counter: [96, 96], up_sign: [96, 96], letter: [96, 96], trophy: [96, 96],
 };
@@ -53,6 +54,9 @@ export const customerArt = (id: string) => `ui.cust_${id}`;
 /** Pictures of the boats you can buy, by tier (tier 0 is the rowboat you start with). */
 export const boatArt = (tier: number) => ['ui.angler', 'ui.boat_skiff', 'ui.boat_riverboat', 'ui.boat_icebreaker', 'ui.boat_cruiser', 'ui.boat_submersible'][tier];
 
+/** The player aboard that boat, for the fishing screen. */
+export const anglerArt = (tier: number) => (tier ? `ui.angler_${tier}` : 'ui.angler');
+
 /** id → file and logical size (the size in game pixels at scale 1). */
 export const ART: Record<string, ArtEntry> = {
   ...Object.fromEntries(FISH.flatMap((f) => [[fishArt(f.id), e(`fish_${f.id}`, 320, 180)], [fishSmallArt(f.id), e(`fish_${f.id}_s`, 320, 180)]])),
@@ -62,10 +66,10 @@ export const ART: Record<string, ArtEntry> = {
   ...Object.fromEntries(ICONS.map((id) => [`ui.ic_${id}`, e(`ic_${id}`, 48, 48)])),
 };
 
-/** Where the rod hand is on the angler picture, from its centre, at scale 1. */
 /** Where each scene's painted sun is; the moon covers it at night. */
 const SUN: Record<string, readonly [number, number]> = { coral_bay: [292, 236], north_atlantic: [96, 226], amazon_river: [200, 214], sakura_coast: [86, 214] };
 export const moonSpot = (region: string): readonly [number, number] => SUN[region] ?? [300, 200];
+/** Where the rod hand is on every angler picture, from its centre, at scale 1. */
 export const ANGLER_HAND = { x: 74, y: -25 };
 
 export function preloadArt(load: Phaser.Loader.LoaderPlugin): void {

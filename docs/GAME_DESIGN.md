@@ -8,7 +8,7 @@ Fish six waters, let the shop sell the catch, buy better gear, and fill the book
 1. **Fish:** cast, wait, tap on the bite, hold to reel.
 2. **Decide:** send the catch to the shop, or keep the first good one of each kind in the aquarium.
 3. **Shop:** sells the oldest fish in the cooler by itself, also while the game is closed. Customers leave requests for a bonus.
-4. **Harbour:** coins buy six upgrade lines. Each boat opens the next water.
+4. **Harbour:** coins buy six upgrade lines. Each boat opens the next water, and you fish from it.
 5. **Legend:** find a water's five ordinary fish and Grandma's letter tells you when its legend bites. Land all six to end the story; the shop stays open.
 
 Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, customers, letters, goals) and `src/game/config.ts`.

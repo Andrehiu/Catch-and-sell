@@ -13,14 +13,26 @@ const person = ({ skin, coat, trim, legs = '#5B6472', under = '', over = '' }, s
 
 const boatHull = (c, trim, extra = '') => spr(200, 120, `${extra}<path d="M14 70 Q 100 86 188 66 Q 178 108 146 112 H 52 Q 24 106 14 70 Z" fill="${c}" stroke="${ink}" stroke-opacity=".45" stroke-width="2"/><path d="M14 70 Q 100 86 188 66 L 186 76 Q 100 96 18 80 Z" fill="${trim}"/>`, 6);
 
-export const SPRITES = {
-  // The angler in the rowboat; the rod is drawn by the game from (188, 62) of this sprite.
-  angler: spr(240, 190, `
+/** The angler aboard: what stands behind them, then the hull. The hand stays at the same spot in every boat (ANGLER_HAND). */
+const angler = (behind, hull) => spr(240, 190, `${behind}
     <path d="M118 112 Q 112 62 140 58 Q 168 62 166 114 Z" fill="#D98A62" stroke="${ink}" stroke-opacity=".4" stroke-width="1.6"/>
     <path d="M150 74 Q 172 84 190 72" stroke="#C97A54" stroke-width="13" stroke-linecap="round" fill="none"/><circle cx="194" cy="70" r="7" fill="#F0CFAE"/>
     ${face(141, 40, 20, '#F0CFAE')}<path d="M112 36 Q 141 22 172 36 Q 164 10 141 10 Q 120 10 112 36 Z" fill="#EADBB5" stroke="${ink}" stroke-opacity=".4" stroke-width="1.6"/><path d="M121 29 Q 141 20 162 29" stroke="#C4704F" stroke-width="5" fill="none"/>
-    <path d="M52 100 q 0 -26 22 -28 q 22 2 22 28 Z" fill="#7F9FB0" stroke="${ink}" stroke-opacity=".4"/><path d="M50 84 h 48" stroke="#FBF1DC" stroke-width="6"/>
-    <path d="M10 104 Q 110 126 232 98 Q 220 160 184 168 H 62 Q 24 160 10 104 Z" fill="#C49A72" stroke="${ink}" stroke-opacity=".45" stroke-width="2"/><path d="M10 104 Q 110 126 232 98 L 229 112 Q 112 140 14 118 Z" fill="#8C6446"/><path d="M26 138 Q 120 156 218 132 M42 154 Q 120 166 202 150" stroke="#9A7151" stroke-width="2.6" fill="none" opacity=".7"/>`, 5),
+    ${hull}`, 5);
+const line = `stroke="${ink}" stroke-opacity=".4" stroke-width="1.6"`;
+const coolBox = `<path d="M52 100 q 0 -26 22 -28 q 22 2 22 28 Z" fill="#7F9FB0" stroke="${ink}" stroke-opacity=".4"/><path d="M50 84 h 48" stroke="#FBF1DC" stroke-width="6"/>`;
+/** A bigger hull with a coloured rail. */
+const hullBig = (c, trim, more = '') => `<path d="M6 100 Q 110 122 236 90 Q 226 158 188 172 H 50 Q 18 158 6 100 Z" fill="${c}" stroke="${ink}" stroke-opacity=".45" stroke-width="2"/><path d="M6 100 Q 110 122 236 90 L 233 106 Q 112 137 10 115 Z" fill="${trim}"/>${more}`;
+const portholes = `<circle cx="70" cy="143" r="7" fill="#7FC3D0" stroke="#FBF1DC" stroke-width="3"/><circle cx="118" cy="145" r="7" fill="#7FC3D0" stroke="#FBF1DC" stroke-width="3"/><circle cx="166" cy="141" r="7" fill="#7FC3D0" stroke="#FBF1DC" stroke-width="3"/>`;
+
+export const SPRITES = {
+  // The angler in each boat (tier 0 to 5); the rod is drawn by the game from the hand.
+  angler: angler(coolBox, `<path d="M10 104 Q 110 126 232 98 Q 220 160 184 168 H 62 Q 24 160 10 104 Z" fill="#C49A72" stroke="${ink}" stroke-opacity=".45" stroke-width="2"/><path d="M10 104 Q 110 126 232 98 L 229 112 Q 112 140 14 118 Z" fill="#8C6446"/><path d="M26 138 Q 120 156 218 132 M42 154 Q 120 166 202 150" stroke="#9A7151" stroke-width="2.6" fill="none" opacity=".7"/>`),
+  angler_1: angler(`<path d="M76 108 V 6" stroke="#8C6446" stroke-width="6" stroke-linecap="round"/><path d="M70 12 Q 22 46 20 88 H 70 Z" fill="#FBF4E6" ${line}/><path d="M82 20 Q 104 48 106 80 H 82 Z" fill="#EFD9B4" ${line}/>`, hullBig('#C9604A', '#FBF1DC')),
+  angler_2: angler(`<rect x="26" y="50" width="78" height="62" fill="#FBF1DC" ${line}/><path d="M14 52 Q 64 24 116 52 Z" fill="#B98C66" ${line}/><rect x="36" y="62" width="24" height="22" fill="#7FB0B2"/><rect x="70" y="62" width="24" height="22" fill="#7FB0B2"/>`, hullBig('#7FA078', '#F2C76A')),
+  angler_3: angler(`<path d="M34 34 V 8 h 18 V 34 Z" fill="#D2745A" ${line}/><path d="M42 6 q -10 -8 -24 -2" stroke="#C9CDD0" stroke-width="8" fill="none" stroke-linecap="round"/><rect x="20" y="66" width="88" height="46" fill="#FBF6EC" ${line}/><rect x="32" y="32" width="62" height="36" fill="#FBF6EC" ${line}/><rect x="40" y="42" width="46" height="14" fill="#6F99B8"/>`, hullBig('#3F5F7E', '#D2745A', portholes)),
+  angler_4: angler(`<path d="M62 44 V 6" stroke="#8C6446" stroke-width="4"/><path d="M60 8 l -28 8 l 28 9 Z" fill="#E89AA8"/><path d="M12 112 L 28 46 H 94 L 112 112 Z" fill="#FFFDF6" ${line}/><path d="M24 84 L 32 56 H 90 L 98 84 Z" fill="#7FB0B2"/>`, hullBig('#FBF4E6', '#5F8DAA', portholes)),
+  angler_5: angler(`<path d="M52 60 V 14 H 34" stroke="#8C6446" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 112 Q 24 52 66 50 Q 106 52 110 112 Z" fill="#C98F33" ${line}/><circle cx="66" cy="82" r="17" fill="#7FC3D0" stroke="#FBF1DC" stroke-width="5"/><circle cx="60" cy="76" r="5" fill="#fff" opacity=".8"/>`, `<path d="M6 118 Q 10 98 60 98 H 178 Q 232 100 236 122 Q 230 168 176 172 H 62 Q 12 168 6 118 Z" fill="#E2B04E" stroke="${ink}" stroke-opacity=".45" stroke-width="2"/><path d="M8 126 Q 120 142 234 126" stroke="#C98F33" stroke-width="6" fill="none"/>${portholes}`),
   bobber: spr(36, 48, `<path d="M18 2 v 12" stroke="${ink}" stroke-width="3" stroke-linecap="round"/><path d="M5 26 a13 13 0 0 1 26 0 Z" fill="#D9644E"/><path d="M5 26 a13 13 0 0 0 26 0 Z" fill="#FBF6EC"/><path d="M5 26 h 26" stroke="${ink}" stroke-width="1.6" opacity=".5"/>`, 2, 1.5),
   coin: spr(48, 48, `<circle cx="24" cy="24" r="20" fill="#E2B75A" stroke="#A97C28" stroke-width="2.4"/><circle cx="24" cy="24" r="13.500" fill="none" stroke="#B98A2E" stroke-width="2.4"/><path d="M16 24 q 7 -7 13 0 q -6 7 -13 0 Z M29 24 l 5 -4 v 8 Z" fill="#B98A2E"/>`, 2, 1),
   moon: spr(110, 110, `<circle cx="55" cy="55" r="48" fill="#FFF3CF" opacity=".25"/><circle cx="55" cy="55" r="32" fill="#FFF6DC"/><circle cx="64" cy="48" r="6" fill="#EFE0BE" opacity=".8"/><circle cx="46" cy="64" r="8" fill="#EFE0BE" opacity=".7"/><circle cx="48" cy="42" r="4" fill="#EFE0BE" opacity=".7"/>`, 2, 2),

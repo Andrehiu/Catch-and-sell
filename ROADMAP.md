@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Current state (2026-12-30)
-- **Live:** v0.1.1 (commit 4675e2f). Check with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ 4675e2f`.
-- **Built, not live:** v1.0, the full game, on `claude/great-hamilton-eh0tbb`. It includes `v0.1.2-reel-feel` and `share-qr`, so those branches need nothing more. Needs the owner's "ship" (feature, saved data).
-- **Next:** the owner plays v1.0 on a phone and says "ship" or lists changes.
+- **Live:** v1.0, the full game (commit df940ae), shipped on the owner's "ship". Check with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ df940ae`.
+- **Roll back to:** 4675e2f (v0.1.1). v1.0 progress survives it through the second copy of the save.
+- **Built, not live (next release):** you fish from the boat you own, six pictures. On `claude/great-hamilton-eh0tbb`.
+- **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
@@ -68,7 +69,6 @@ Goal: the core loop is playable on a phone and feels good.
 - [x] Tests: needle timing, grace, seeded human bot per rarity, never-hold; e2e for card, calm reel, toast.
 
 ## Later
-- The angler's boat on the fishing screen changes with the boat you own.
 - Fraunces and Nunito fonts (new package, needs the owner's yes).
 - Wrap for app stores with Capacitor (Google Play US$25 one-time; Apple US$99/year).
 - Diving / snorkel mode to spot fish underwater.

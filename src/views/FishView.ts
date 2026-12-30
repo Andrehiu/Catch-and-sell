@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ANGLER_HAND, RARITY_COLOR, RARITY_TINT, THEME, art, fishArt, fishSmallArt, moonSpot, sceneArt, setArt } from '../art/manifest';
+import { ANGLER_HAND, anglerArt, RARITY_COLOR, RARITY_TINT, THEME, art, fishArt, fishSmallArt, moonSpot, sceneArt, setArt } from '../art/manifest';
 import { getSpecies, speciesInRegion } from '../data/fish';
 import { getRarity } from '../data/rarities';
 import { getRegion } from '../data/regions';
@@ -57,6 +57,7 @@ export class FishView implements View {
   private resultOpen = false;
   private resultAt = 0;
   private kept = false;
+  private boatTier = 0;
   private castAge = 9;
   private nibble = 0;
   private prev: FishingPhase = 'idle';
@@ -245,6 +246,7 @@ export class FishView implements View {
     const calm = app.calm(), t = calm ? 0 : this.time;
     this.glints.forEach((g, i) => g.setAlpha(calm ? 0.35 : Math.max(0, Math.sin(this.time * 0.9 + i * 1.7)) * 0.75));
     const by = BOAT.y + Math.sin(t * 1.3) * 3;
+    if (core.tier('boat') !== this.boatTier) setArt(this.boat, anglerArt(this.boatTier = core.tier('boat')), 200);
     this.boat.setPosition(BOAT.x, by).setAngle(Math.sin(t * 1.1) * 1.2);
     const out = s.phase === 'waiting' || s.phase === 'bite' || s.phase === 'reeling', reeling = s.phase === 'reeling';
     const k = 200 / 240, hx = BOAT.x + ANGLER_HAND.x * k, hy = by + ANGLER_HAND.y * k;
