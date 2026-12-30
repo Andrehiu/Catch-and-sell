@@ -226,7 +226,8 @@ test('a v0.1 save keeps its coins, fish and logbook', async ({ page }) => {
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('catchandsell.save.v1.before-1.0')!).coins)).toBe(432);
 });
 
-test('screens of a player halfway through', async ({ page }) => {
+/** A save from the middle of the game. */
+async function halfway(page: Page) {
   await closeAll(page);
   await dbg(page, 'pauseShop', true);
   await page.evaluate(async () => {
@@ -243,6 +244,10 @@ test('screens of a player halfway through', async ({ page }) => {
   });
   await page.waitForTimeout(300);
   await closeAll(page);
+}
+
+test('screens of a player halfway through', async ({ page }) => {
+  await halfway(page);
   for (const name of ['shop', 'harbour', 'aquarium', 'logbook']) {
     await goTab(page, name);
     await page.waitForTimeout(400);
@@ -250,6 +255,10 @@ test('screens of a player halfway through', async ({ page }) => {
     await page.waitForFunction(() => !(window as any).__debug.toast().visible);
     await page.screenshot({ path: `${SHOT}/${name}.png` });
   }
+});
+
+test('the travel map and night of a player halfway through', async ({ page }) => {
+  await halfway(page);
   await goTab(page, 'fish');
   await page.mouse.click(317, 91);
   await page.waitForFunction(() => (window as any).__debug.modal() === 'travel');
