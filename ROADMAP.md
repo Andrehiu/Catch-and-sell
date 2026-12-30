@@ -2,11 +2,11 @@
 
 ## Current state (2026-12-30)
 - **Live:** v0.1.1 (commit 4675e2f), awaiting the owner's playtest.
-- **Rules:** dev-sop v2.8 lite (`CLAUDE.md`). `main` can be ahead of the live commit by docs-only changes, so give `npm run live` the commit above.
+- **Rules:** dev-sop v2.8 lite (`CLAUDE.md`). `main` can be ahead of the live commit by docs-only changes, so check the page with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ 4675e2f`.
 - **Not merged:** both branch from before the dev-sop rules and merged cleanly on 2026-12-30; rerun `npm run qa` after merging.
   - `v0.1.2-reel-feel`: calmer reel, catch card, sale toast. Gameplay, so it needs the owner's "ship".
-  - `share-qr`: QR card and README link fix.
-- **Next:** the owner plays v0.1.2 and says "ship" or lists changes; then v0.2.
+  - `share-qr`: QR card image (its README link fix is already on `main`).
+- **Next:** get v0.1.2 to the owner to play (it is not deployed; `npm run dev` on that branch runs it); they say "ship" or lists changes; then v0.2.
 - **With the next game release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade`. Held back from the v2.8 upgrade because it changes only messages here and would have redeployed the game.
 - **Lacked in dev-sop** (report there):
   - v2.7: `build.mjs --stamp` overwrote this game's `version.json`; a build id from `GITHUB_SHA` breaks rollback.
