@@ -30,7 +30,7 @@ describe('upgrades', () => {
   });
 
   it('buying takes the coins once and stops at the top', () => {
-    const g = game({ coins: 1600, goals: GOALS.map((x) => x.id) });
+    const g = game({ coins: 1300, goals: GOALS.map((x) => x.id) });
     expect(g.setRegion('north_atlantic')).toBe(false);
     expect(g.buy('boat')).toBe(true);
     expect(g.state.coins).toBe(100);
@@ -71,6 +71,10 @@ describe('aquarium', () => {
     g.addCatch(big);
     expect(g.keep(big)).toBe(true);
     expect(g.state.aquarium.mangrove_jack).toBe(58);
+    expect(g.state.cooler.map((f) => f.sizeCm)).toEqual([45, 50]); // the old one is sold, not lost
+    g.addCatch(fish('old_lantern', 120), true);
+    expect(g.state.aquarium.old_lantern).toBe(120); // a first legend is never sold
+    expect(g.coolerCount).toBe(2);
     expect(g.keep(big)).toBe(false); // no longer in the cooler
   });
 });
@@ -114,7 +118,7 @@ describe('away', () => {
     now = new Date(2026, 5, 1, 12);
     const g = game();
     for (let i = 0; i < 5; i++) g.addCatch(fish('yellowstripe_scad'));
-    now = new Date(now.getTime() + 30_000);
+    now = new Date(now.getTime() + 50_000);
     expect(g.catchUp().sold).toBe(2);
     now = new Date(now.getTime() + 8 * 3600_000);
     expect(g.catchUp().sold).toBe(3);

@@ -4,6 +4,7 @@ import { Button, H, W, drawPanel } from './kit';
 
 /** A modal ignores taps this long after it appears, so a busy thumb can't close it unread. */
 const LOCK_MS = 400;
+const GUARD_MS = 350;
 export const CARD_W = 342;
 
 /** What a card is built from. Positions are relative to the card: x from -CARD_W/2 to +CARD_W/2, y from 0 down. */
@@ -20,10 +21,14 @@ export class Modals {
   private readonly root: Phaser.GameObjects.Container;
   private readonly queue: Spec[] = [];
   private current: { spec: Spec; box: Phaser.GameObjects.Container } | null = null;
+  private readonly guard: Phaser.GameObjects.Rectangle;
+  private closedAt = 0;
   private openedAt = 0; // real time: game time runs slow on a slow phone
 
   constructor(private readonly scene: Phaser.Scene) {
     const shade = scene.add.rectangle(0, 0, W, H, 0x2b2119, 0.5).setOrigin(0, 0).setInteractive();
+    // after a card closes, a second tap must not hit what was under it
+    this.guard = scene.add.rectangle(0, 0, W, H, 0, 0).setOrigin(0, 0).setDepth(99).setInteractive().setVisible(false);
     this.root = scene.add.container(0, 0, [shade]).setDepth(100).setVisible(false);
   }
 
@@ -66,8 +71,11 @@ export class Modals {
     const c = this.current;
     if (!c) return;
     this.current = null;
+    this.closedAt = performance.now();
     c.box.destroy();
     c.spec.onClose?.();
     if (!this.current) this.next();
+    this.guard.setVisible(true);
+    window.setTimeout(() => this.guard.setVisible(performance.now() - this.closedAt < GUARD_MS), GUARD_MS + 10);
   }
 }

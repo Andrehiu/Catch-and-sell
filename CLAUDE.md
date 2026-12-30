@@ -44,7 +44,7 @@ npm run live     # is the live page up, and is it this commit? (after a docs-onl
 - **Roll back** when the live page is broken: Actions → Deploy to GitHub Pages → Run workflow with the last good commit, then `git revert` the bad one on `main`, or the next push brings it back. An auto-shipped change: do it at once and report. Anything else, or if saved data changed shape: ask first.
 
 ## Product rules (owner decisions, don't change without asking)
-1. **Phone first.** Design for portrait 390×844 CSS px. Touch targets ≥ 44 px. Scale to fit other phone sizes.
+1. **Phone first.** Design for portrait 390×844 CSS px. Touch targets ≥ 44 px. The layout gets shorter down to 690 px high (`CUT` in `src/ui/kit.ts`), then scales.
 2. **Art is swappable.** Painted storybook (style D).
    - All visuals load through one art manifest (`src/art/manifest.ts`) keyed by id (`fish.giant_trevally`, `scene.coral_bay`, `ui.coin` …).
    - Game logic never references image files, colours of art, or sprite sizes directly.

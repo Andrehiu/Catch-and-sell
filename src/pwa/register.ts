@@ -44,6 +44,6 @@ export function registerServiceWorker(): void {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') void checkVersion(reg);
       });
-    });
+    }).catch(() => { /* not allowed here (private mode, an embedded page): play without offline support */ });
   });
 }

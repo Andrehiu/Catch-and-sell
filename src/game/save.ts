@@ -7,6 +7,10 @@ import { SAVE_VERSION, createDefaultState, type DexEntry, type FishRequest, type
 export const SAVE_KEY = 'catchandsell.save.v1';
 /** Untouched copy of a save from before v1.0, written once, so the update can be undone. */
 export const BACKUP_KEY = 'catchandsell.save.v1.before-1.0';
+/** A second copy of every v1.0+ save. An older version doesn't know the newer fields and drops them; this copy brings them back after a rollback. */
+export const COPY_KEY = 'catchandsell.save.v1.copy';
+/** A save this version can't read (cut off, or from a newer version), kept instead of overwritten. */
+export const UNREADABLE_KEY = 'catchandsell.save.v1.unreadable';
 const COOLER_LIMIT = 100;
 
 export interface StorageLike {
@@ -101,29 +105,78 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
   };
 }
 
+function readable(raw: string | null): raw is string {
+  if (!raw) return false;
+  try {
+    const d: unknown = JSON.parse(raw);
+    return isObj(d) && d.version === SAVE_VERSION;
+  } catch {
+    return false;
+  }
+}
+const isV1 = (raw: string): boolean => raw.includes('"lastSeen"');
+
 export function loadState(storage: StorageLike | null, now: Date = new Date()): GameState {
   try {
-    const raw = storage ? storage.getItem(SAVE_KEY) : null;
-    if (raw && !raw.includes('"lastSeen"')) backUp(storage!, raw);
-    return parseSave(raw, now);
+    const raw = storage?.getItem(SAVE_KEY) ?? null, copy = storage?.getItem(COPY_KEY) ?? null;
+    if (!raw) return createDefaultState(now);
+    if (!readable(raw)) {
+      keepOnce(storage!, UNREADABLE_KEY, raw);
+      return parseSave(copy, now);
+    }
+    if (isV1(raw)) return parseSave(raw, now);
+    const old = parseSave(raw, now);
+    if (!readable(copy)) {
+      keepOnce(storage!, BACKUP_KEY, raw);
+      return old;
+    }
+    // Back from an older version, which dropped what it didn't know: take the better of the two.
+    const full = parseSave(copy, now), dex = { ...full.dex };
+    for (const [id, e] of Object.entries(old.dex)) dex[id] = { count: Math.max(e.count, dex[id]?.count ?? 0), bestSizeCm: Math.max(e.bestSizeCm, dex[id]?.bestSizeCm ?? 0) };
+    return { ...full, dex, coins: Math.max(full.coins, old.coins), cooler: old.cooler.length > full.cooler.length ? old.cooler : full.cooler };
   } catch {
     return createDefaultState(now);
   }
 }
 
-function backUp(storage: StorageLike, raw: string): void {
+function keepOnce(storage: StorageLike, key: string, raw: string): void {
   try {
-    if (!storage.getItem(BACKUP_KEY)) storage.setItem(BACKUP_KEY, raw);
+    if (!storage.getItem(key)) storage.setItem(key, raw);
   } catch {
-    /* storage full or blocked: the save itself is still read */
+    /* storage full or blocked: play on */
   }
 }
 
 export function saveState(storage: StorageLike | null, state: GameState): boolean {
   try {
-    storage?.setItem(SAVE_KEY, serializeState(state));
+    const raw = serializeState(state);
+    storage?.setItem(SAVE_KEY, raw);
+    storage?.setItem(COPY_KEY, raw);
     return !!storage;
   } catch {
     return false;
+  }
+}
+
+/** This page's hold on the save. If another tab has written since, saving stops, so the older tab can't undo the newer one. */
+export class SaveSlot {
+  private last: string | null = null;
+  constructor(private readonly storage: StorageLike | null) {}
+
+  load(now?: Date): GameState {
+    const state = loadState(this.storage, now);
+    this.last = this.read();
+    return state;
+  }
+  get stale(): boolean { return this.read() !== this.last; }
+
+  save(state: GameState): 'saved' | 'stale' | 'failed' {
+    if (this.stale) return 'stale';
+    const ok = saveState(this.storage, state);
+    this.last = this.read();
+    return ok ? 'saved' : 'failed';
+  }
+  private read(): string | null {
+    try { return this.storage?.getItem(SAVE_KEY) ?? null; } catch { return null; }
   }
 }

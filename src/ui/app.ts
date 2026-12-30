@@ -15,6 +15,8 @@ export interface App {
   go(tab: TabId): void;
   /** The player asked for calm motion (setting, or the phone's reduced-motion setting). */
   calm(): boolean;
+  /** False when the browser refuses to store the game. */
+  saving(): boolean;
 }
 
 export interface View {

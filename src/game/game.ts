@@ -23,6 +23,8 @@ export interface CatchResult {
   added: boolean;
   newSpecies: boolean;
   newBest: boolean;
+  /** Went straight to the aquarium. */
+  kept: boolean;
 }
 
 export type GameEvent =
@@ -162,11 +164,16 @@ export class Game {
   /** Put a caught fish in the cooler and record it. With hold, it isn't sold until release() or keep(). */
   addCatch(fish: CaughtFish, hold = false): CatchResult {
     const sp = getSpecies(fish.speciesId);
-    if (this.coolerFull || !sp) return { added: false, newSpecies: false, newBest: false };
+    if (this.coolerFull || !sp) return { added: false, newSpecies: false, newBest: false, kept: false };
     const s = this.state;
     const pityBefore = this.legendChance(sp.region) > 0 && !s.dex[legendOf(sp.region).id];
-    s.cooler.push(fish);
-    if (hold) this.held = fish;
+    // The first of each legend goes straight to the aquarium: too rare to sell by accident.
+    const kept = sp.rarity === 'legendary' && !s.aquarium[sp.id];
+    if (kept) s.aquarium[sp.id] = fish.sizeCm;
+    else {
+      s.cooler.push(fish);
+      if (hold) this.held = fish;
+    }
     const prev = s.dex[fish.speciesId];
     s.dex[fish.speciesId] = { count: (prev?.count ?? 0) + 1, bestSizeCm: Math.max(prev?.bestSizeCm ?? 0, fish.sizeCm) };
     s.stats.caught++;
@@ -175,7 +182,7 @@ export class Game {
     if (sp.rarity === 'rare' || sp.rarity === 'epic' || sp.rarity === 'legendary') s.stats.rareCaught++;
     if (pityBefore && sp.rarity !== 'legendary') s.legendPity[sp.region] = (s.legendPity[sp.region] ?? 0) + 1;
     this.emit();
-    return { added: true, newSpecies: !prev, newBest: !!prev && fish.sizeCm > prev.bestSizeCm };
+    return { added: true, newSpecies: !prev, newBest: !!prev && fish.sizeCm > prev.bestSizeCm, kept };
   }
 
   /** The player closed the catch card: the shop may sell the fish. */
@@ -191,7 +198,8 @@ export class Game {
   keep(fish: CaughtFish): boolean {
     if (!this.canKeep(fish)) return false;
     const s = this.state;
-    s.cooler.splice(s.cooler.indexOf(fish), 1);
+    const smaller = s.aquarium[fish.speciesId];
+    s.cooler.splice(s.cooler.indexOf(fish), 1, ...(smaller ? [{ speciesId: fish.speciesId, sizeCm: smaller }] : [])); // the smaller one goes to the shop
     s.aquarium[fish.speciesId] = fish.sizeCm;
     this.held = null;
     this.emit();

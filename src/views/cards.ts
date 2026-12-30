@@ -119,7 +119,7 @@ export function showAway(app: App, sold: number, coins: number): void {
 }
 
 export function showSettings(app: App, onReset: () => void, version: string): void {
-  const toggles: Array<[string, string, string, boolean]> = [['sound', 'Sound effects', '', true], ['music', 'Music', '', true], ['calm', 'Calm motion', 'Less movement on screen', false]];
+  const toggles: Array<[string, string, string, boolean]> = [['sound', 'Sound effects', '', true], ['music', 'Music', '', true], ['calm', 'Calm motion', 'Less movement on screen', app.calm()]];
   app.modals.show('settings', (c) => {
     c.add(title(c.scene, 0, 36, 'Settings', 24));
     toggles.forEach(([key, name, note, def], i) => {
@@ -129,7 +129,7 @@ export function showSettings(app: App, onReset: () => void, version: string): vo
       const b: Button = new Button(c.scene, 108, y, 78, 46, on() ? 'On' : 'Off', () => { app.core.setSetting(key, !on()); b.setLabel(on() ? 'On' : 'Off'); }, { look: 'plain', size: 17 });
       c.add(b.root);
     });
-    c.add(text(c.scene, 0, 262, 'Your game is saved on this phone only.', 14, THEME.soft));
+    c.add(text(c.scene, 0, 262, app.saving() ? 'Your game is saved on this phone only.' : 'This browser is not saving your game.', 14, app.saving() ? THEME.soft : THEME.accent));
     c.button(306, 'Done');
     c.button(364, 'Start over', () => { c.close(); confirmReset(app, onReset); }, 'quiet');
     c.add(text(c.scene, 0, 404, `Version ${version}`, 13, THEME.soft));
@@ -144,5 +144,15 @@ function confirmReset(app: App, onReset: () => void): void {
     c.button(158, 'Keep my game');
     c.button(216, 'Erase everything', () => { c.close(); onReset(); }, 'plain');
     return 258;
+  });
+}
+
+/** Another tab has saved since: this one is out of date and must not save again. */
+export function showStale(app: App): void {
+  app.modals.show('stale', (c) => {
+    c.add(title(c.scene, 0, 40, 'Open somewhere else', 24));
+    c.add(text(c.scene, 0, 92, 'You played on in another tab. Load that game here?', 16, THEME.soft, wrap(284)));
+    c.button(158, 'Play here', () => location.reload());
+    return 200;
   });
 }

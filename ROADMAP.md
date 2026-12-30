@@ -4,7 +4,7 @@
 - **Live:** v0.1.1 (commit 4675e2f). Check with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ 4675e2f`.
 - **Built, not live:** v1.0, the full game, on `claude/great-hamilton-eh0tbb`. It includes `v0.1.2-reel-feel` and `share-qr`, so those branches need nothing more. Needs the owner's "ship" (feature, saved data).
 - **Next:** the owner plays v1.0 on a phone and says "ship" or lists changes.
-- **Not tested:** a real phone (Safari sound, frame rate, notch), and the pacing with a person instead of a bot.
+- **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
 
 ## v1.0: the full game
@@ -19,17 +19,19 @@ Choices made for the owner (option not taken):
 1. Painted style D now (pixel art first, D in v0.4).
 2. A story with an ending: Grandma's six legends (endless collecting).
 3. Waters are locked behind boats, also for v0.1 saves, which had three open (leave those open).
-4. The shop sells every 12 s, upgradable to 4 s (every 4 s from the start, which made coolers pointless).
-5. The shop keeps selling while the game is closed, up to what is in the cooler (only while open).
-6. Legends are made up; the other 30 fish and their facts are real (real rare fish as legends).
-7. A 5-minute day with fish that bite only by day or night (real clock, which locks out people who play at one time of day).
-8. Fonts already on the phone (Fraunces and Nunito from the mockup, a new package).
-9. Sound and music made by code (recorded files, with licences to track).
+4. The shop sells every 20 s, upgradable to 5 s (every 4 s from the start, which made coolers and counters pointless).
+5. A rollback keeps v1.0 progress through a second copy of the save (accept the loss).
+6. The shop keeps selling while the game is closed, up to what is in the cooler (only while open).
+7. Legends are made up; the other 30 fish and their facts are real (real rare fish as legends).
+8. A 5-minute day with fish that bite only by day or night (real clock, which locks out people who play at one time of day).
+9. Fonts already on the phone (Fraunces and Nunito from the mockup, a new package).
+10. Sound and music made by code (recorded files, with licences to track).
 
 ## Learned here, for dev-sop
 Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **Green tests hid a broken screen:** 15 of 15 passed while every picture was missing. Only the screenshot step caught it. Keep that step, and test that all art loads.
 - **Let a bot play the whole game:** it found a 48-minute fight, legends arriving after 5 minutes, and requests nobody could finish. No unit test would have.
+- **The fresh-eyes and checker session paid for itself:** 20 findings, 7 of them lost progress or wrong purchases, none caught by 65 green tests. Left on purpose: leaving the screen or the app with the catch card open sends that fish to the shop (a first legend is always kept).
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
 - **Short timers need a real clock:** locks counted in game time ran several times too long on slow frames.
 - **`workers: 1` cost 4 minutes per run:** two workers and no 60 s hangs brought it to 40 s.

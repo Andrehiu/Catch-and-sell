@@ -8,10 +8,13 @@ import { showNewWaters } from './cards';
 
 const TOP = 112;
 const CARD_H = 122;
+/** The next tier's button appears under the same thumb: a double tap buys one. */
+const BUY_LOCK_MS = 700;
 
 /** Everything coins can buy. */
 export class HarbourView implements View {
   readonly root: Phaser.GameObjects.Container;
+  private boughtAt = -BUY_LOCK_MS;
   private readonly scroll: ScrollArea;
   /** Purchase buttons by upgrade, in screen position (for end-to-end tests). */
   readonly buttons = new Map<UpgradeId, Button>();
@@ -53,7 +56,8 @@ export class HarbourView implements View {
 
   private buy(id: UpgradeId): void {
     const { core, audio, toast } = this.app;
-    if (!core.buy(id)) return;
+    if (performance.now() - this.boughtAt < BUY_LOCK_MS || !core.buy(id)) return;
+    this.boughtAt = performance.now();
     audio.play('buy');
     const now = UPGRADES.find((u) => u.id === id)!.tiers[core.tier(id)];
     if (id === 'boat') showNewWaters(this.app, REGIONS[core.tier('boat')].id);

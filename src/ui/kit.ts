@@ -3,7 +3,17 @@ import { THEME, art } from '../art/manifest';
 
 /** All layout is in these logical pixels; the canvas is DPR times bigger so paint and text stay sharp. */
 export const W = 390;
-export const H = 844;
+/** The game is as tall as the phone allows between these: a browser with its bars showing gets a shorter layout, not smaller buttons. */
+const TALLEST = 844, SHORTEST = 690;
+function screenHeight(): number {
+  const box = document.getElementById('game');
+  if (!box) return TALLEST;
+  const s = getComputedStyle(box), w = box.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), h = box.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+  return w > 0 && h > w ? Math.round(Math.min(TALLEST, Math.max(SHORTEST, (W * h) / w))) : TALLEST;
+}
+export const H = screenHeight();
+/** How much shorter than the full layout. */
+export const CUT = TALLEST - H;
 export const DPR = Math.min(3, Math.max(1, Math.ceil(window.devicePixelRatio || 1)));
 export const TAB_H = 80;
 export const TAB_Y = H - TAB_H;

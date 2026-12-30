@@ -8,7 +8,7 @@ import { isNight } from '../game/daytime';
 import { FishingSession } from '../game/fishing';
 import { Game, type Sale } from '../game/game';
 import { mulberry32, type Rng } from '../game/rng';
-import { loadState, saveState } from '../game/save';
+import { SaveSlot } from '../game/save';
 import { createDefaultState } from '../game/state';
 import type { App, TabId, View } from '../ui/app';
 import { Button, DPR, H, TAB_H, TAB_Y, W, blocker, fit, fmt, onTap, panel, text, title } from '../ui/kit';
@@ -18,7 +18,7 @@ import { FishView } from '../views/FishView';
 import { HarbourView } from '../views/HarbourView';
 import { LogbookView } from '../views/LogbookView';
 import { ShopView } from '../views/ShopView';
-import { showAway, showLetter, showSettings, showStory } from '../views/cards';
+import { showAway, showLetter, showSettings, showStale, showStory } from '../views/cards';
 
 declare const __BUILD_ID__: string;
 
@@ -31,6 +31,8 @@ const UPGRADE_IDS: UpgradeId[] = ['boat', 'rod', 'bait', 'cooler', 'counter', 's
 const AWAY_CARD_SEC = 60;
 /** Below the page titles, sub-tabs and the travel button. */
 const TOAST_Y = 120;
+/** On the scrolling pages: over the end of the list. */
+const TOAST_LOW_Y = TAB_Y - 54;
 
 export class GameScene extends Phaser.Scene {
   private core!: Game;
@@ -51,18 +53,23 @@ export class GameScene extends Phaser.Scene {
   private lastPop = '';
   private dirty = false;
   private wasNight = false;
-  private storage: Storage | null = null;
+  private slot!: SaveSlot;
+  /** Out of date (another tab played on) or starting over: never save again. */
+  private frozen = false;
+  private canSave = true;
 
   constructor() { super('Game'); }
 
   create(): void {
     this.cameras.main.setZoom(DPR).centerOn(W / 2, H / 2).setBackgroundColor(THEME.hex.paperDeep);
     const params = new URLSearchParams(location.search), debug = isDebug(location.search), config = makeConfig(debug);
-    try { this.storage = window.localStorage; } catch { this.storage = null; }
+    let storage: Storage | null = null;
+    try { storage = window.localStorage; } catch { /* blocked: play without saving */ }
+    this.slot = new SaveSlot(storage);
     const seed = debug && params.has('seed') ? Number(params.get('seed')) : NaN;
     const rng: Rng = Number.isFinite(seed) ? mulberry32(seed) : Math.random;
 
-    this.core = new Game(config, loadState(this.storage), () => new Date(), rng);
+    this.core = new Game(config, this.slot.load(), () => new Date(), rng);
     const session = new FishingSession(rng, config, () => this.core.rollFish(rng), () => ({ bite: this.core.biteFactor, zone: this.core.zoneFactor }));
     this.modals = new Modals(this);
     this.wasNight = isNight(this.core.state.clock);
@@ -76,7 +83,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', () => this.audio.unlock());
     this.input.on('pointerup', () => this.audio.unlock());
 
-    this.core.onChange(() => { saveState(this.storage, this.core.state); this.dirty = true; });
+    this.core.onChange(() => { this.save(); this.dirty = true; });
     this.applySettings();
     this.coinShown = this.core.state.coins;
     this.showTab('fish');
@@ -86,8 +93,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private app(): App {
-    return { scene: this, core: this.core, modals: this.modals, audio: this.audio, toast: (m, i) => this.toast(m, i), go: (t) => this.showTab(t), calm: () => this.calm() };
+    return { scene: this, core: this.core, modals: this.modals, audio: this.audio, toast: (m, i) => this.toast(m, i), go: (t) => this.showTab(t), calm: () => this.calm(), saving: () => this.canSave };
   }
+  private save(): void {
+    if (this.frozen) return;
+    const r = this.slot.save(this.core.state);
+    if (r === 'stale') { this.frozen = true; showStale(this.app()); }
+    if (r === 'failed' && this.canSave) this.toast('This browser is not saving your game', 'ui.ic_gear');
+    this.canSave = r !== 'failed';
+  }
+
   private toast(msg: string, icon = 'ui.ic_check'): void { this.toasts.push([msg, icon]); }
   private calm(): boolean {
     return (this.core.state.settings.calm as boolean | undefined) ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -107,10 +122,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private watchVisibility(): void {
-    const leave = () => { this.core.state.lastSeen = Date.now(); saveState(this.storage, this.core.state); this.audio.pause(true); };
+    const leave = () => { this.core.state.lastSeen = Date.now(); this.save(); this.audio.pause(true); };
     const onChange = () => {
       if (document.hidden) { leave(); return; }
       this.audio.pause(false);
+      if (this.slot.stale) this.save();
+      if (this.frozen) return;
       const away = this.core.catchUp();
       if (!away.sold) return;
       if (away.seconds >= AWAY_CARD_SEC) showAway(this.app(), away.sold, away.coins);
@@ -122,8 +139,8 @@ export class GameScene extends Phaser.Scene {
 
   private reset(): void {
     const settings = this.core.state.settings;
-    saveState(this.storage, { ...createDefaultState(), settings });
-    this.storage = null; // or the save on leaving would bring the old game back
+    this.slot.save({ ...createDefaultState(), settings });
+    this.frozen = true; // or the save on leaving would bring the old game back
     location.reload();
   }
 
@@ -162,6 +179,7 @@ export class GameScene extends Phaser.Scene {
   private showTab(id: TabId): void {
     if (id !== this.tab) (this.views[this.tab] as View).onLeave?.();
     this.tab = id;
+    this.toastBox.setY(this.toastY);
     for (const t of TABS) {
       this.views[t.id].root.setVisible(t.id === id);
       this.tabParts.get(t.id)!.bg.setVisible(t.id === id);
@@ -188,7 +206,9 @@ export class GameScene extends Phaser.Scene {
     this.core.tick(dt);
     if (!this.shopPaused) for (const sale of this.core.tickShop(dt)) this.onSale(sale);
     this.announce();
-    if (this.dirty) this.refresh();
+    // these screens rebuild their buttons: not while a finger is on one
+    const rebuilds = this.tab === 'harbour' || this.tab === 'logbook';
+    if (this.dirty && !(rebuilds && this.input.manager.pointers.some((p) => p.isDown))) this.refresh();
     this.easeCoins(dt);
     this.runToasts(dt);
   }
@@ -234,6 +254,8 @@ export class GameScene extends Phaser.Scene {
     if (this.coinText.text !== s) fit(this.coinText.setText(s), 100);
   }
 
+  private get toastY(): number { return this.tab === 'harbour' || this.tab === 'logbook' ? TOAST_LOW_Y : TOAST_Y; }
+
   private runToasts(dt: number): void {
     if (this.toastLeft > 0) {
       this.toastLeft -= dt;
@@ -245,8 +267,8 @@ export class GameScene extends Phaser.Scene {
     if (!next) return;
     fit(this.toastText.setText(next[0]), 288);
     setArt(this.toastIcon, next[1], next[1].startsWith('fish') ? 40 : 26);
-    this.toastBox.setVisible(true).setAlpha(0).setY(TOAST_Y - 12);
-    this.tweens.add({ targets: this.toastBox, alpha: 1, y: TOAST_Y, duration: 180, ease: 'Cubic.easeOut' });
+    this.toastBox.setVisible(true).setAlpha(0).setY(this.toastY - 12);
+    this.tweens.add({ targets: this.toastBox, alpha: 1, y: this.toastY, duration: 180, ease: 'Cubic.easeOut' });
     this.toastLeft = this.toasts.length > 2 ? 1.4 : 2.4;
   }
 

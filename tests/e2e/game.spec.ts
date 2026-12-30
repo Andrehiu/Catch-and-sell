@@ -16,10 +16,11 @@ const closeAll = async (page: Page) => {
     if (await dbg(page, 'modal')) await dbg(page, 'closeModal');
     expect(await dbg(page, 'modal')).toBeNull();
   }).toPass();
+  await page.waitForTimeout(400); // taps are ignored just after a card closes
 };
 
-async function hookOne(page: Page) {
-  await page.mouse.click(ACTION.x, ACTION.y);
+async function hookOne(page: Page, castY = ACTION.y) {
+  await page.mouse.click(ACTION.x, castY);
   await page.waitForFunction(() => ['waiting', 'bite'].includes((window as any).__debug.phase()));
   // debug mode bites within 0.3 s and the bite lasts 1.5 s, so tap until the hook takes
   await expect(async () => {
@@ -213,6 +214,7 @@ test('a corrupt save falls back to a fresh game', async ({ page }) => {
 });
 
 test('a v0.1 save keeps its coins, fish and logbook', async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem('catchandsell.save.v1.copy')); // v0.1 never wrote one
   await page.addInitScript(() => localStorage.setItem('catchandsell.save.v1', JSON.stringify({
     version: 1, coins: 432, cooler: [], dex: { giant_trevally: { count: 2, bestSizeCm: 88 } }, region: 'coral_bay', today: { date: '2026-01-01', coins: 9 }, upgrades: {}, settings: {},
   })));
@@ -258,4 +260,80 @@ test('screens of a player halfway through', async ({ page }) => {
   await page.waitForFunction(() => !(window as any).__debug.toast().visible);
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOT}/night.png` });
+});
+
+test('a double tap buys one upgrade, and taps right after a card do nothing', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'give', { coins: 50_000 });
+  await goTab(page, 'harbour');
+  await page.waitForFunction(() => (window as any).__debug.upgradeButton('rod')?.enabled);
+  const rod = await dbg<{ x: number; y: number }>(page, 'upgradeButton', 'rod');
+  await page.mouse.dblclick(rod.x, rod.y, { delay: 40 });
+  await page.waitForTimeout(300);
+  expect((await state(page)).upgrades.rod).toBe(1);
+
+  await page.mouse.click(350, 31);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'settings');
+  await page.waitForTimeout(600);
+  const before = (await state(page)).upgrades;
+  const bait = await dbg<{ x: number; y: number }>(page, 'upgradeButton', 'bait');
+  await dbg(page, 'closeModal');
+  await page.mouse.click(bait.x, bait.y);
+  await page.waitForTimeout(200);
+  expect((await state(page)).upgrades).toEqual(before);
+});
+
+test('the older of two tabs stops saving', async ({ page, context }) => {
+  await closeAll(page);
+  const other = await context.newPage();
+  await other.goto('/?debug=1&seed=6');
+  await ready(other);
+  await dbg(other, 'give', { coins: 4321 });
+  await dbg(page, 'give', { coins: 5 });
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'stale');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('catchandsell.save.v1')!).coins)).toBe(4321);
+});
+
+test('a fight waits while settings or another screen is open', async ({ page }) => {
+  await closeAll(page);
+  await hookOne(page);
+  await page.mouse.click(350, 31);
+  await page.waitForFunction(() => (window as any).__debug.modal() === 'settings');
+  const before = (await hint(page)).meter;
+  await page.waitForTimeout(2500);
+  expect((await hint(page)).meter).toBe(before);
+  await closeAll(page);
+  await goTab(page, 'shop');
+  const m = (await hint(page)).meter;
+  await page.waitForTimeout(1500);
+  expect((await hint(page)).meter).toBe(m);
+  expect(await dbg(page, 'phase')).toBe('reeling');
+});
+
+test.describe('phone browser with its bars showing', () => {
+  test.use({ viewport: { width: 390, height: 690 } });
+  test('the layout gets shorter, not smaller', async ({ page }) => {
+    const box = (await page.locator('#game canvas').boundingBox())!;
+    expect(Math.round(box.width)).toBe(390);
+    expect(Math.round(box.height)).toBe(690);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${SHOT}/short-letter.png` });
+    await closeAll(page);
+    await dbg(page, 'pauseShop', true);
+    await hookOne(page, 564);
+    await dbg(page, 'forceCatch');
+    await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${SHOT}/short-catch.png` });
+    await page.mouse.click(279, 564);
+    await page.waitForFunction(() => !(window as any).__debug.hint().cardVisible);
+    await page.screenshot({ path: `${SHOT}/short-fish.png` });
+    for (const name of ['shop', 'aquarium']) {
+      await page.mouse.click(39 + 78 * TABS.indexOf(name), 648);
+      expect(await dbg(page, 'tab')).toBe(name);
+      await page.waitForTimeout(500);
+      await closeAll(page);
+      await page.screenshot({ path: `${SHOT}/short-${name}.png` });
+    }
+  });
 });

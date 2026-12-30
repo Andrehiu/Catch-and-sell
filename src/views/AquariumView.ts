@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { THEME, art, fishSmallArt, sceneArt } from '../art/manifest';
 import { FISH, getSpecies } from '../data/fish';
 import type { App, View } from '../ui/app';
-import { Button, W, fit, panel, text, title, wrap } from '../ui/kit';
+import { Button, CUT, W, fit, panel, text, title, wrap } from '../ui/kit';
 import { showFish } from './cards';
 
 interface Swimmer { id: string; img: Phaser.GameObjects.Image; x: number; y: number; vx: number; phase: number; w: number }
@@ -22,15 +22,15 @@ export class AquariumView implements View {
   constructor(private readonly app: App) {
     const { scene } = app;
     this.tank = scene.add.container(0, 0);
-    this.bubbles = Array.from({ length: 10 }, (_, i) => art(scene, 'ui.bubble', (i * 83) % 380, 200 + ((i * 131) % 500), 7 + (i % 4) * 3).setAlpha(0.7));
+    this.bubbles = Array.from({ length: 10 }, (_, i) => art(scene, 'ui.bubble', (i * 83) % 380, 200 + ((i * 131) % (500 - CUT)), 7 + (i % 4) * 3).setAlpha(0.7));
     this.head = title(scene, W / 2, 86, '', 20);
     this.sub = text(scene, W / 2, 108, '', 14, THEME.soft);
-    this.empty = scene.add.container(0, 300, [
+    this.empty = scene.add.container(0, 300 - CUT / 2, [
       panel(scene, 40, 0, 310, 168), title(scene, W / 2, 34, 'The tank is waiting', 20),
       text(scene, W / 2, 74, 'When you catch a fish, choose "Keep in tank" and it moves in here.', 15, THEME.soft, wrap(262)),
       new Button(scene, W / 2, 130, 180, 48, 'Go fishing', () => app.go('fish')).root,
     ]);
-    this.root = scene.add.container(0, 0, [art(scene, sceneArt('aquarium'), 0, 0).setOrigin(0, 0), ...this.bubbles, this.tank, panel(scene, 60, 66, 270, 56, THEME.hex.paper, 16, 0.92), this.head, this.sub, this.empty]);
+    this.root = scene.add.container(0, 0, [art(scene, sceneArt('aquarium'), 0, -CUT).setOrigin(0, 0), ...this.bubbles, this.tank, panel(scene, 60, 66, 270, 56, THEME.hex.paper, 16, 0.92), this.head, this.sub, this.empty]);
     this.refresh();
   }
 
@@ -45,7 +45,7 @@ export class AquariumView implements View {
     this.tank.removeAll(true);
     this.swimmers = kept.map((id, i) => {
       const sp = getSpecies(id)!, w = Math.min(150, 34 + Math.sqrt(sp.avgSizeCm) * 6.2) * (n > 18 ? 0.8 : 1);
-      const x = 40 + ((i * 0.755) % 1) * 310, y = 165 + ((i * 0.57) % 1) * 450, img = art(scene, fishSmallArt(id), x, y, w);
+      const x = 40 + ((i * 0.755) % 1) * 310, y = 165 + ((i * 0.57) % 1) * (450 - CUT), img = art(scene, fishSmallArt(id), x, y, w);
       const pad = Math.max(0, 48 - w * 0.55) / img.scale;
       img.setInteractive({ hitArea: { x: 0, y: -pad / 2, w: img.width, h: img.height + pad }, hitAreaCallback: (a: { y: number; h: number }, _x: number, py: number) => py >= a.y && py <= a.y + a.h && _x >= 0 && _x <= img.width });
       img.on('pointerup', () => { if (!this.app.modals.open) showFish(this.app, id); });
@@ -64,6 +64,6 @@ export class AquariumView implements View {
       if (s.x > W - edge) s.vx = -Math.abs(s.vx);
       s.img.setFlipX(s.vx > 0).setPosition(s.x, s.y + Math.sin(this.time * 0.8 + s.phase) * 9).setAngle(Math.sin(this.time * 1.6 + s.phase) * 2);
     }
-    this.bubbles.forEach((b, i) => { b.y -= dt * (calm ? 6 : 18 + (i % 4) * 7); b.x += Math.sin(this.time * 2 + i) * 0.15; if (b.y < 130) b.y = 690; });
+    this.bubbles.forEach((b, i) => { b.y -= dt * (calm ? 6 : 18 + (i % 4) * 7); b.x += Math.sin(this.time * 2 + i) * 0.15; if (b.y < 130) b.y = 690 - CUT; });
   }
 }

@@ -120,15 +120,15 @@ describe('cooler and auto-sell', () => {
     expect(g.coolerCount).toBe(10);
   });
 
-  it('sells the oldest fish first, every 12 s, and totals coins', () => {
+  it('sells the oldest fish first, every 20 s, and totals coins', () => {
     const g = fresh();
     g.addCatch(fish('mangrove_jack', 50)); // 40
     g.addCatch(fish('yellowstripe_scad', 20)); // 10
     g.addCatch(fish('arapaima', 200)); // 1425
-    expect(g.tickShop(11.9)).toHaveLength(0);
+    expect(g.tickShop(19.9)).toHaveLength(0);
     expect(g.tickShop(0.2).map((s) => s.fish.speciesId)).toEqual(['mangrove_jack']);
     expect(g.state.coins).toBe(40);
-    expect(g.tickShop(24).map((s) => s.fish.speciesId)).toEqual(['yellowstripe_scad', 'arapaima']);
+    expect(g.tickShop(40).map((s) => s.fish.speciesId)).toEqual(['yellowstripe_scad', 'arapaima']);
     expect(g.state.coins).toBe(1475);
     expect(g.todayCoins()).toBe(1475);
     expect(g.coolerCount).toBe(0);
@@ -147,7 +147,7 @@ describe('cooler and auto-sell', () => {
     g.addCatch(f, true);
     expect(g.tickShop(100)).toHaveLength(0);
     g.release();
-    expect(g.tickShop(12)).toHaveLength(1);
+    expect(g.tickShop(20)).toHaveLength(1);
   });
 
   it("today's total resets on a new day", () => {

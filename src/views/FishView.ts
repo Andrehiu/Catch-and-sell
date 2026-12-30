@@ -6,14 +6,19 @@ import { getRegion } from '../data/regions';
 import { darkness, isNight, untilChange } from '../game/daytime';
 import { type FishingPhase, type FishingSession } from '../game/fishing';
 import type { App, View } from '../ui/app';
-import { Button, TAB_Y, W, drawBar, drawPanel, fit, fmt, mmss, panel, text, title, wrap } from '../ui/kit';
+import { Button, CUT, TAB_Y, W, drawBar, drawPanel, fit, fmt, mmss, panel, text, title, wrap } from '../ui/kit';
 import { showTravel } from './cards';
 
-const BOBBER = { x: 306, y: 468 };
-const BOAT = { x: 118, y: 498 };
-const PANEL = { x: 14, y: 600, w: 362, h: 152 };
-const TRACK = { x: 34, y: 650, w: 322, h: 20 };
-const CARD = { x: 22, y: 128, w: 346, h: 416 };
+const BOBBER = { x: 306, y: 468 - CUT };
+const BOAT = { x: 118, y: 498 - CUT };
+const PANEL = { x: 14, y: 600 - CUT, w: 362, h: 152 };
+const TRACK = { x: 34, y: 650 - CUT, w: 322, h: 20 };
+/** The painting moves up on a short screen, so the sea stays under the boat. */
+const SKY = Math.round(CUT * 0.65);
+const CARD_Y = Math.max(62, 128 - CUT);
+const CARD = { x: 22, y: CARD_Y, w: 346, h: Math.min(416, PANEL.y - 12 - CARD_Y) };
+/** Taken off the picture when the card is shorter. */
+const TRIM = 416 - CARD.h;
 /** While a fish is on, holding anywhere below this counts. */
 const HOLD_Y = 160;
 /** The catch card ignores input this many ms after it appears (real time: game time runs slow on a slow phone). */
@@ -51,6 +56,7 @@ export class FishView implements View {
   private holding = false;
   private resultOpen = false;
   private resultAt = 0;
+  private kept = false;
   private castAge = 9;
   private nibble = 0;
   private prev: FishingPhase = 'idle';
@@ -59,12 +65,12 @@ export class FishView implements View {
 
   constructor(private readonly app: App, readonly session: FishingSession) {
     const { scene, core } = app;
-    this.bg = art(scene, sceneArt(core.state.region), 0, 0).setOrigin(0, 0);
+    this.bg = art(scene, sceneArt(core.state.region), 0, -SKY).setOrigin(0, 0);
     this.shade = scene.add.rectangle(0, 0, W, 844, THEME.hex.night, 1).setOrigin(0, 0).setAlpha(0);
     const stars = Array.from({ length: 26 }, (_, i) => scene.add.circle((i * 97) % 380 + 5, 74 + ((i * 53) % 190), 0.8 + (i % 3) * 0.5, 0xfff8e0, 0.5 + (i % 4) * 0.12));
     this.moon = art(scene, 'ui.moon', 300, 200, 125);
     this.sky = scene.add.container(0, 0, [...stars, this.moon]);
-    for (let i = 0; i < 9; i++) this.glints.push(art(scene, 'ui.sparkle', 30 + ((i * 131) % 340), 350 + ((i * 67) % 230), 9 + (i % 3) * 3));
+    for (let i = 0; i < 9; i++) this.glints.push(art(scene, 'ui.sparkle', 30 + ((i * 131) % 340), 350 - SKY + ((i * 67) % 230), 9 + (i % 3) * 3));
     this.line = scene.add.graphics();
     this.boat = art(scene, 'ui.angler', BOAT.x, BOAT.y, 200);
     this.bobber = art(scene, 'ui.bobber', BOBBER.x, BOBBER.y, 24);
@@ -78,19 +84,19 @@ export class FishView implements View {
     this.travel = new Button(scene, 317, 91, 118, 50, 'Travel', () => showTravel(app), { look: 'plain', icon: 'ui.ic_map', size: 17 });
 
     const box = panel(scene, PANEL.x, PANEL.y, PANEL.w, PANEL.h, THEME.hex.paper, 22, 0.96);
-    this.status = title(scene, 34, 626, '', 20).setOrigin(0, 0.5);
-    this.feel = text(scene, 356, 627, '', 14).setOrigin(1, 0.5);
-    this.sub = text(scene, 34, 663, '', 14, THEME.soft, wrap(322, 'left')).setOrigin(0, 0.5);
+    this.status = title(scene, 34, PANEL.y + 26, '', 20).setOrigin(0, 0.5);
+    this.feel = text(scene, 356, PANEL.y + 27, '', 14).setOrigin(1, 0.5);
+    this.sub = text(scene, 34, PANEL.y + 63, '', 14, THEME.soft, wrap(322, 'left')).setOrigin(0, 0.5);
     this.reel = scene.add.graphics();
-    this.action = new Button(scene, W / 2, 718, 326, 54, 'Cast', () => this.act(), { size: 22, instant: true });
-    this.keep = new Button(scene, 112, 718, 162, 54, 'Keep', () => this.keepFish(), { look: 'plain', size: 17 });
-    this.again = new Button(scene, 279, 718, 160, 54, 'Cast again', () => this.castAgain(), { size: 19 });
+    this.action = new Button(scene, W / 2, PANEL.y + 118, 326, 54, 'Cast', () => this.act(), { size: 22, instant: true });
+    this.keep = new Button(scene, 112, PANEL.y + 118, 162, 54, 'Keep', () => this.keepFish(), { look: 'plain', size: 17 });
+    this.again = new Button(scene, 279, PANEL.y + 118, 160, 54, 'Cast again', () => this.castAgain(), { size: 19 });
 
     // Catch card
     this.cardBg = scene.add.graphics();
-    this.cardFish = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132, 280);
-    const t = (y: number, size: number, color: string = THEME.ink) => text(scene, CARD.w / 2, y, '', size, color, wrap(300));
-    this.cardTexts = { top: t(28, 14, THEME.soft), name: title(scene, CARD.w / 2, 236, '', 26), rarity: t(266, 15), info: t(292, 17), badge: t(318, 15, THEME.good), fact: t(366, 15, THEME.soft) };
+    this.cardFish = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132 - TRIM / 2, 280);
+    const t = (y: number, size: number, color: string = THEME.ink) => text(scene, CARD.w / 2, y > 28 ? y - TRIM : y, '', size, color, wrap(300));
+    this.cardTexts = { top: t(28, 14, THEME.soft), name: title(scene, CARD.w / 2, 236 - TRIM, '', 26), rarity: t(266, 15), info: t(292, 17), badge: t(318, 15, THEME.good), fact: t(366, 15, THEME.soft) };
     this.card = scene.add.container(CARD.x, CARD.y, [this.cardBg, this.cardFish, ...Object.values(this.cardTexts)]).setVisible(false);
 
     // Hold anywhere to reel; sliding the thumb never lets go
@@ -133,9 +139,10 @@ export class FishView implements View {
   private keepFish(): void {
     const f = this.session.fish;
     if (this.resultAge < CARD_LOCK || !f) return;
+    const swap = !!this.app.core.state.aquarium[f.speciesId];
     if (this.app.core.keep(f)) {
       this.app.audio.play('splash');
-      this.app.toast(`${getSpecies(f.speciesId)!.name} moved into your aquarium`, fishSmallArt(f.speciesId));
+      this.app.toast(swap ? 'The smaller one goes to the shop' : `${getSpecies(f.speciesId)!.name} moved into your aquarium`, fishSmallArt(f.speciesId));
     }
     this.dismiss();
   }
@@ -147,7 +154,7 @@ export class FishView implements View {
     for (const p of this.holds) if (!p.isDown) this.holds.delete(p);
     this.holding = this.holds.size > 0 && s.phase === 'reeling';
     const wasIn = this.inGreen;
-    const ev = s.update(app.modals.open && s.phase !== 'reeling' ? 0 : dt, this.holding);
+    const ev = s.update(app.modals.open || !this.root.visible ? 0 : dt, this.holding);
     if (ev === 'bite') { app.audio.play('bite'); navigator.vibrate?.(60); }
     if (s.phase === 'reeling' && wasIn !== this.inGreen) app.audio.play('click');
     if (s.phase === 'waiting') {
@@ -178,15 +185,16 @@ export class FishView implements View {
     if (legend) navigator.vibrate?.([80, 60, 160]);
     const c = this.cardTexts, canKeep = app.core.canKeep(s.fish);
     drawPanel(this.cardBg.clear(), 0, 0, CARD.w, CARD.h, THEME.hex.paper, 24);
-    this.cardBg.fillStyle(RARITY_TINT[sp.rarity], 1).fillRoundedRect(12, 46, CARD.w - 24, 172, 16);
-    setArt(this.cardFish, fishArt(sp.id), 290);
+    this.cardBg.fillStyle(RARITY_TINT[sp.rarity], 1).fillRoundedRect(12, 46, CARD.w - 24, 172 - TRIM, 16);
+    setArt(this.cardFish, fishArt(sp.id), Math.round((290 * (172 - TRIM)) / 172));
     c.top.setText(legend ? 'One of the six!' : 'You caught a fish');
+    this.kept = res.kept;
     fit(c.name.setText(sp.name), 310);
     c.rarity.setText(getRarity(sp.rarity).label).setColor(RARITY_COLOR[sp.rarity]);
-    c.info.setText(`${s.fish.sizeCm} cm, sells for ${fmt(app.core.price(s.fish))} coins`);
+    c.info.setText(res.kept ? `${s.fish.sizeCm} cm, now in your aquarium` : `${s.fish.sizeCm} cm, sells for ${fmt(app.core.price(s.fish))} coins`);
     c.badge.setText([res.newSpecies ? 'New species!' : res.newBest ? 'New biggest!' : '', s.fish.perfect ? 'Perfect catch: +25% price' : ''].filter(Boolean).join('   '));
     c.fact.setText(sp.fact);
-    this.keep.setVisible(canKeep).setLabel('Keep in tank');
+    this.keep.setVisible(canKeep).setLabel(app.core.state.aquarium[sp.id] ? 'Swap in tank' : 'Keep in tank');
     if (!app.calm()) {
       this.card.setScale(0.9).setAlpha(0).setPosition(CARD.x + CARD.w * 0.05, CARD.y + 30);
       app.scene.tweens.add({ targets: this.card, scale: 1, alpha: 1, x: CARD.x, y: CARD.y, duration: 240, ease: 'Back.easeOut' });
@@ -214,14 +222,15 @@ export class FishView implements View {
 
   private get resultAge(): number { return performance.now() - this.resultAt; }
 
-  onLeave(): void { this.dismiss(); }
+  /** The line waits while you look at another screen; a caught fish goes to the shop. */
+  onLeave(): void { this.holds.clear(); this.dismiss(); }
 
   private render(): void {
     const { session: s, app } = this, { core } = app, st = core.state, region = getRegion(st.region);
     if (st.region !== this.region) {
       this.region = st.region;
       setArt(this.bg, sceneArt(region.id));
-      this.moon.setPosition(...moonSpot(region.id));
+      this.moon.setPosition(moonSpot(region.id)[0], moonSpot(region.id)[1] - SKY);
       fit(this.place.setText(region.name), 206);
     }
     const dark = region.dark ? 0 : darkness(st.clock);
@@ -230,7 +239,7 @@ export class FishView implements View {
     const night = isNight(st.clock);
     setArt(this.timeIcon, core.night ? 'ui.ic_moon' : 'ui.ic_sun', 16);
     this.timeText.setText(region.dark ? 'Always night down here' : `${night ? 'Night' : 'Day'}, ${mmss(untilChange(st.clock))} left`);
-    this.travel.setEnabled(s.canCast);
+    this.travel.setEnabled(s.canCast && !this.resultOpen);
 
     // water, boat, rod
     const calm = app.calm(), t = calm ? 0 : this.time;
@@ -272,12 +281,17 @@ export class FishView implements View {
 
   private renderPanel(): void {
     const { session: s, app } = this, { core } = app;
-    const caught = this.resultOpen && s.outcome === 'caught', reeling = s.phase === 'reeling', full = !core.canCast();
+    const caught = this.resultOpen && s.outcome === 'caught', reeling = s.phase === 'reeling', full = !core.canCast(), learning = core.state.stats.caught < 3;
     let head = 'Ready to cast', sub = '', label = 'Cast', on = true;
-    if (this.resultOpen && !caught) { head = s.outcome === 'lost' ? 'It swam off' : 'Too late, it got away'; sub = 'No harm done. Cast again.'; on = false; }
-    else if (caught) { head = 'Nice catch!'; sub = full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
+    if (this.resultOpen && !caught) { head = s.outcome === 'lost' ? 'It swam off' : 'Too late, it got away'; sub = learning ? 'Hold moves the marker right. Letting go moves it left.' : 'No harm done. Cast again.'; on = false; }
+    else if (caught) { head = 'Nice catch!'; sub = this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
     else if (s.phase === 'waiting') { head = 'Waiting for a bite'; sub = 'When the bobber dives, tap anywhere.'; label = 'Wait for it…'; on = false; }
     else if (s.phase === 'bite') { head = 'A bite!'; sub = 'Tap now!'; label = 'Hook it!'; }
+    else if (reeling && learning) {
+      const off = s.needle - s.zoneCenter;
+      head = s.inGrace ? 'Keep the marker in the green' : this.inGreen ? 'In the green, good' : off > 0 ? 'Too far right' : 'Too far left';
+      label = s.inGrace ? 'Get ready…' : off > s.zoneWidth * 0.2 ? 'Let go!' : off < -s.zoneWidth * 0.2 ? 'Hold!' : 'Hold to reel';
+    }
     else if (reeling) { head = s.inGrace ? 'Get ready' : s.tired ? 'It is getting tired' : 'Stay in the green'; label = s.inGrace ? 'Get ready…' : 'Hold to reel'; }
     else if (full) { head = 'The cooler is full'; sub = 'The shop sells a fish every few seconds. A bigger cooler or a faster counter helps.'; label = 'Cooler full'; on = false; }
     else sub = this.idleHint();
@@ -310,10 +324,10 @@ export class FishView implements View {
     if (st.stats.caught === 0) return 'Tap Cast. When the bobber dives, tap, then hold to reel.';
     const want = st.requests.find((r) => getSpecies(r.speciesId)!.region === region.id);
     if (want) return `Someone at the shop is hoping for ${getSpecies(want.speciesId)!.name}.`;
-    const all = speciesInRegion(region.id).filter((f) => f.rarity !== 'legendary'), left = all.filter((f) => !st.dex[f.id]);
+    const all = speciesInRegion(region.id), left = all.filter((f) => f.rarity !== 'legendary' && !st.dex[f.id]);
     if (left.length) {
       const other = left.every((f) => f.when && !region.dark && (f.when === 'night') !== core.night);
-      return `${all.length - left.length} of ${all.length} fish found here.${other ? ` The rest bite ${core.night ? 'by day' : 'at night'}.` : ''}`;
+      return `${all.filter((f) => st.dex[f.id]).length} of ${all.length} fish found here.${other ? ` The rest bite ${core.night ? 'by day' : 'at night'}.` : ''}`;
     }
     const legend = speciesInRegion(region.id).find((f) => f.rarity === 'legendary')!;
     if (!st.dex[legend.id]) return core.legendChance(region.id) > 0 ? 'Something legendary is near. Keep casting.' : `The legend here only shows itself ${legend.when === 'night' ? 'at night' : 'by day'}.`;

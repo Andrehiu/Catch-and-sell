@@ -18,11 +18,12 @@ Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, 
 - **Reel:** hold pushes the marker right, letting go lets it drift left. In the green the meter fills, outside it drains slowly. An empty meter means the fish swims off.
 - **Fight styles:** steady, darter (quick zone), heavy (sluggish marker), glider (long slow sweeps). Shown in the logbook after the first catch.
 - **Tiring:** after 12 s the green zone grows, so no fight lasts forever.
+- **Interruptions:** the fight waits while a card or another screen is open.
 - **Perfect catch:** the marker (almost) never leaves the green. +25% price.
 - **Day and night:** 3 min day, 2 min night, play time only. Some fish bite only by day or only at night. The Midnight Trench is always dark.
 
 ## Rarity
-Common 60%, Uncommon 25%, Rare 10%, Epic 4% before the rod's luck. Legends are outside this table: they bite only once a water's other five are found, in the right part of the day, with a chance that rises on every catch until it is landed.
+Common 60%, Uncommon 25%, Rare 10%, Epic 4% before the rod's luck. Legends are outside this table: they bite only once a water's other five are found, in the right part of the day, with a chance that rises on every catch until it is landed. The first of each goes straight to the aquarium, so it can't be sold by accident.
 Rarity is always shown as text and colour. Price = base price × size × water × sign × aquarium bonus (+1% per kind kept).
 
 ## Waters
@@ -41,10 +42,10 @@ The 30 ordinary fish are real and so are their facts. The six legends are made u
 Six regulars, up to three requests at a time. A request fills as those fish sell. Each one filled gives a heart; hearts open their story at 1, 4 and 9.
 
 ## Pacing
-A bot that never misses reaches the boats at about 6, 25, 55, 90 and 170 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
+A bot that never misses reaches the boats at about 7, 25, 57, 87 and 170 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
 
 ## Saving
-On the phone only (`localStorage`), after every change. A save from before v1.0 is copied once to `catchandsell.save.v1.before-1.0`.
+On the phone only (`localStorage`), after every change (`src/game/save.ts`). Safety nets: a second copy (survives a rollback to an older version), a one-time copy of a pre-1.0 save, a save this version can't read is set aside, and a tab that is out of date stops saving.
 
 ## Look and sound
 Painted storybook (style D): watercolour scenes, paper cards, serif titles. All art is drawn by code in `art/` and baked to `public/art/` with `npm run art`.
