@@ -4,6 +4,7 @@
 - **Live:** v0.1.1 (commit 4675e2f). Check with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ 4675e2f`.
 - **Built, not live:** v1.0, the full game, on `claude/great-hamilton-eh0tbb`. It includes `v0.1.2-reel-feel` and `share-qr`, so those branches need nothing more. Needs the owner's "ship" (feature, saved data).
 - **Next:** the owner plays v1.0 on a phone and says "ship" or lists changes.
+- **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
 
