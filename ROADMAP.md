@@ -3,7 +3,7 @@
 ## Current state (2026-12-30)
 - **Live:** v1.0, the full game (commit df940ae), shipped on the owner's "ship". Check with `npm run live -- https://andrehiu.github.io/Catch-and-sell/ df940ae`.
 - **Roll back to:** 4675e2f (v0.1.1). v1.0 progress survives it through the second copy of the save.
-- **Built, not live (next release):** you fish from the boat you own, six pictures. On `claude/great-hamilton-eh0tbb`.
+- **Built, not live (next release):** you fish from the boat you own, six pictures; and a fix for a first tap that could be ignored just after a card closed. On `claude/great-hamilton-eh0tbb`.
 - **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
@@ -35,6 +35,8 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **Let a bot play the whole game:** it found a 48-minute fight, legends arriving after 5 minutes, and requests nobody could finish. No unit test would have.
 - **The fresh-eyes and checker session paid for itself:** 20 findings, 7 of them lost progress or wrong purchases, none caught by 65 green tests. Left on purpose: leaving the screen or the app with the catch card open sends that fish to the shop (a first legend is always kept).
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
+- **A test that fails once is a bug report:** CI failed one run in three on the released commit. It was a real lost tap, not a flaky test.
+- **Check CI on `main` after a release too:** the deploy went green while that run failed.
 - **Short timers need a real clock:** locks counted in game time ran several times too long on slow frames.
 - **`workers: 1` cost 4 minutes per run:** two workers and no 60 s hangs brought it to 40 s.
 - v2.7: `build.mjs --stamp` overwrote this game's `version.json`; a build id from `GITHUB_SHA` breaks rollback.

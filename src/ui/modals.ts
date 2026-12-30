@@ -21,14 +21,14 @@ export class Modals {
   private readonly root: Phaser.GameObjects.Container;
   private readonly queue: Spec[] = [];
   private current: { spec: Spec; box: Phaser.GameObjects.Container } | null = null;
-  private readonly guard: Phaser.GameObjects.Rectangle;
-  private closedAt = 0;
+  private closedAt = -GUARD_MS;
   private openedAt = 0; // real time: game time runs slow on a slow phone
 
   constructor(private readonly scene: Phaser.Scene) {
     const shade = scene.add.rectangle(0, 0, W, H, 0x2b2119, 0.5).setOrigin(0, 0).setInteractive();
     // after a card closes, a second tap must not hit what was under it
-    this.guard = scene.add.rectangle(0, 0, W, H, 0, 0).setOrigin(0, 0).setDepth(99).setInteractive().setVisible(false);
+    // (the clock is read at the tap: a timer would run late on a busy phone and swallow real taps)
+    scene.add.rectangle(0, 0, W, H, 0, 0).setOrigin(0, 0).setDepth(99).setInteractive(new Phaser.Geom.Rectangle(0, 0, W, H), () => performance.now() - this.closedAt < GUARD_MS);
     this.root = scene.add.container(0, 0, [shade]).setDepth(100).setVisible(false);
   }
 
@@ -75,7 +75,5 @@ export class Modals {
     c.box.destroy();
     c.spec.onClose?.();
     if (!this.current) this.next();
-    this.guard.setVisible(true);
-    window.setTimeout(() => this.guard.setVisible(performance.now() - this.closedAt < GUARD_MS), GUARD_MS + 10);
   }
 }
