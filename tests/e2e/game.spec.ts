@@ -96,8 +96,8 @@ test('catch, sell, and keep it all after a reload', async ({ page }) => {
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${SHOT}/catch.png` });
   expect((await state(page)).cooler.length).toBe(1);
-  await page.mouse.click(AGAIN.x, AGAIN.y); // closes the card and casts
-  await page.waitForFunction(() => ['waiting', 'bite', 'reeling'].includes((window as any).__debug.phase()));
+  await page.mouse.click(AGAIN.x, AGAIN.y); // back to the water, to choose the next shadow
+  await page.waitForFunction(() => !(window as any).__debug.hint().cardVisible && (window as any).__debug.hint().castEnabled);
   await goTab(page, 'shop');
   await dbg(page, 'pauseShop', false);
   await page.waitForFunction(() => (window as any).__debug.saleInFlight() > 0);
@@ -382,4 +382,27 @@ test('a chest beside a golden fish goes to the aquarium', async ({ page }) => {
   await closeAll(page);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOT}/tank.png` });
+});
+
+test('shadows can be seen in the dark, and the lucky one stands out', async ({ page }) => {
+  await closeAll(page);
+  await dbg(page, 'give', { upgrades: { boat: 5 }, region: 'midnight_trench', luck: 3, tips: ['aim'], stats: { ...(await state(page)).stats, caught: 40 } });
+  await closeAll(page);
+  await page.waitForFunction(() => (window as any).__debug.hint().shadows.filter((s: any) => s.lucky).length === 1 && (window as any).__debug.hint().shadows.length === 3);
+  await closeAll(page);
+  await page.waitForTimeout(900);
+  expect((await hint(page)).sub).toContain('lucky shadow');
+  await page.screenshot({ path: `${SHOT}/lucky.png` });
+});
+
+test('there are always shadows to choose from, catch after catch', async ({ page }) => {
+  await closeAll(page);
+  for (let i = 0; i < 5; i++) {
+    await catchOne(page);
+    await page.waitForTimeout(600);
+    await page.mouse.click(AGAIN.x, AGAIN.y);
+    await page.waitForFunction(() => !(window as any).__debug.hint().cardVisible);
+    await closeAll(page);
+    await page.waitForFunction(() => (window as any).__debug.hint().shadows.length >= 2, null, { timeout: 4000 });
+  }
 });

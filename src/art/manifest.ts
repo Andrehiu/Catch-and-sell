@@ -13,7 +13,7 @@ import { TREASURES } from '../data/treasures';
 
 const HEX = {
   paper: 0xfaf3e6, paperDeep: 0xefe3cc, line: 0xd9c6a8, ink: 0x4a3b2e, accent: 0xb4583a, accentDeep: 0x94442b,
-  off: 0xddd0ba, green: 0x8dba8a, greenDeep: 0x4f8a55, gold: 0xe2b75a, night: 0x1c2450, silhouette: 0x274652, white: 0xffffff, slot: 0xe6d7bd,
+  off: 0xddd0ba, green: 0x8dba8a, greenDeep: 0x4f8a55, gold: 0xe2b75a, night: 0x1c2450, silhouette: 0x274652, moonlit: 0xb4d3e6, lucky: 0xff9fb8, glow: 0xffd978, white: 0xffffff, slot: 0xe6d7bd,
 } as const;
 
 export const THEME = {

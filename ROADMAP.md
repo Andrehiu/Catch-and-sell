@@ -15,14 +15,15 @@
 - **Why:** in v1.0 a cast was a blind wait, and the game was over after the sixth legend.
 - **Done looks like:** three shadows you can cast at; golden fish, treasure chests, rain, a lucky shadow after three perfect catches, one fish a day at double price; a bot still finishes in 2 to 5 hours.
 - **Out of scope:** new waters, new packages, online features.
-- **Risks:** choosing makes the game easier (boats 2 to 5 cost about 25 to 45% more to match); the save gains four fields (kept through a rollback to v1.0).
+- **Risks:** choosing makes the game easier (boats 2 to 5 cost about 25 to 45% more to match); the save gains five fields (kept through a rollback to v1.0).
 
 Choices made for the owner (option not taken):
 1. Shadows show the true fish shape, so knowing your fish pays off (hide them until the bite).
 2. The Cast button picks any shadow; tapping one is better (make both equal).
 3. Boat prices went up to keep the length; boats already owned stay owned (let the game get shorter).
-4. Treasures are decorations only (give them bonuses).
-5. Golden fish start after 25 catches, about 1 shadow in 60 (from the start, which could buy the first boat by luck).
+4. After a catch the button leads back to the water, so you choose each time (cast again at once, which hid the shadows).
+5. Treasures are decorations only (give them bonuses).
+6. Golden fish start after 25 catches, about 1 shadow in 60 (from the start, which could buy the first boat by luck).
 
 ## v1.0: the full game
 Brief (the owner gave free rein on design, 2026-12-30):
@@ -49,6 +50,7 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **Green tests hid a broken screen:** 15 of 15 passed while every picture was missing. Only the screenshot step caught it. Keep that step, and test that all art loads.
 - **Let a bot play the whole game:** it found a 48-minute fight, legends arriving after 5 minutes, and requests nobody could finish. No unit test would have.
 - **The fresh-eyes and checker session paid for itself:** 20 findings, 7 of them lost progress or wrong purchases, none caught by 65 green tests. Left on purpose: leaving the screen or the app with the catch card open sends that fish to the shop (a first legend is always kept).
+- **A bot can be too kind:** it paused before each cast, a person taps straight through. That hid a bug that emptied the water. Bots need an impatient mode.
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
 - **A test that fails once is a bug report:** CI passed on the branch and failed on `main` for the same commit. It was a real lost tap, not a flaky test.
 - **Check CI on `main` after a release too:** the deploy went green while that run failed.

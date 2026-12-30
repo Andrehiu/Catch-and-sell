@@ -23,7 +23,7 @@ const CARD = { x: 22, y: CARD_Y, w: 346, h: Math.min(416, PANEL.y - 12 - CARD_Y)
 const TRIM = 416 - CARD.h;
 /** Where the shadows swim: rows between the horizon and the panel. The far row spans the sea; the others stay clear of the boat. */
 const SEA_TOP = 330 - SKY + 34, SEA_BOTTOM = PANEL.y - 38;
-const lane = (i: number) => ({ y: SEA_TOP + (i * (SEA_BOTTOM - SEA_TOP)) / (LANES - 1), from: i === 0 ? 46 : 238, to: 350, scale: 0.72 + i * 0.14 });
+const lane = (i: number) => ({ y: SEA_TOP + (i * (SEA_BOTTOM - SEA_TOP)) / (LANES - 1), from: i === 0 && !CUT ? 46 : 238, to: 350, scale: 0.72 + i * 0.14 });
 /** How far from a shadow a tap still counts. */
 const AIM = { x: 58, y: 30 };
 /** While a fish is on, holding anywhere below this counts. */
@@ -58,6 +58,8 @@ export class FishView implements View {
   private readonly card: Phaser.GameObjects.Container;
   private readonly cardBg: Phaser.GameObjects.Graphics;
   private readonly cardFish: Phaser.GameObjects.Image;
+  /** A gold wash over the picture, so a red fish turns gold too. */
+  private readonly cardGold: Phaser.GameObjects.Image;
   private readonly cardTexts: Record<'top' | 'name' | 'rarity' | 'info' | 'badge' | 'fact', Phaser.GameObjects.Text>;
   private readonly holds = new Set<Phaser.Input.Pointer>();
   private holding = false;
@@ -108,18 +110,19 @@ export class FishView implements View {
     this.reel = scene.add.graphics();
     this.action = new Button(scene, W / 2, PANEL.y + 118, 326, 54, 'Cast', () => this.act(), { size: 22, instant: true });
     this.keep = new Button(scene, 112, PANEL.y + 118, 162, 54, 'Keep', () => this.keepFish(), { look: 'plain', size: 17 });
-    this.again = new Button(scene, 279, PANEL.y + 118, 160, 54, 'Cast again', () => this.castAgain(), { size: 19 });
+    this.again = new Button(scene, 279, PANEL.y + 118, 160, 54, 'Keep fishing', () => this.goOn(), { size: 19 });
 
     // Catch card
     this.cardBg = scene.add.graphics();
     this.cardFish = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132 - TRIM / 2, 280);
+    this.cardGold = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132 - TRIM / 2, 280).setTintFill(THEME.hex.gold).setAlpha(0.45);
     const t = (y: number, size: number, color: string = THEME.ink) => text(scene, CARD.w / 2, y > 28 ? y - TRIM : y, '', size, color, wrap(300));
     this.cardTexts = { top: t(28, 14, THEME.soft), name: title(scene, CARD.w / 2, 236 - TRIM, '', 26), rarity: t(266, 15), info: t(292, 17), badge: t(318, 15, THEME.good), fact: t(366, 15, THEME.soft) };
-    this.card = scene.add.container(CARD.x, CARD.y, [this.cardBg, this.cardFish, ...Object.values(this.cardTexts)]).setVisible(false);
+    this.card = scene.add.container(CARD.x, CARD.y, [this.cardBg, this.cardFish, this.cardGold, ...Object.values(this.cardTexts)]).setVisible(false);
 
     // Hold anywhere to reel; sliding the thumb never lets go
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (!this.root.visible || app.modals.open || p.worldY < HOLD_Y || p.worldY > TAB_Y) return;
+      if (!this.root.visible || app.modals.open || app.modals.guarding || p.worldY < HOLD_Y || p.worldY > TAB_Y) return;
       if (session.phase === 'bite') this.act();
       else if (session.canCast && !this.resultOpen && p.worldY < PANEL.y) {
         const s = this.shadowAt(p.worldX, p.worldY);
@@ -170,11 +173,10 @@ export class FishView implements View {
     this.app.audio.play('cast');
   }
 
-  private castAgain(): void {
+  /** Back to the water, so the player can choose the next shadow. */
+  private goOn(): void {
     if (this.resultAge < CARD_LOCK) return;
-    const opened = !!this.found;
     this.dismiss();
-    if (!opened && this.app.core.canCast()) this.cast();
   }
 
   private keepFish(): void {
@@ -183,7 +185,7 @@ export class FishView implements View {
     const swap = !!this.app.core.state.aquarium[f.speciesId];
     if (this.app.core.keep(f)) {
       this.app.audio.play('splash');
-      this.app.toast(swap ? 'The smaller one goes to the shop' : `${getSpecies(f.speciesId)!.name} moved into your aquarium`, fishSmallArt(f.speciesId));
+      this.app.toast(swap ? 'The other one goes to the shop' : `${getSpecies(f.speciesId)!.name} moved into your aquarium`, fishSmallArt(f.speciesId));
     }
     this.dismiss();
   }
@@ -196,7 +198,7 @@ export class FishView implements View {
     this.holding = this.holds.size > 0 && s.phase === 'reeling';
     const wasIn = this.inGreen;
     const ev = s.update(app.modals.open || !this.root.visible ? 0 : dt, this.holding);
-    if (s.canCast && !this.resultOpen && !app.modals.open && this.root.visible) app.core.tickSchool(dt);
+    if (!app.modals.open && this.root.visible) app.core.tickSchool(dt, s.canCast && !this.resultOpen && app.core.canCast());
     if (ev === 'bite') { app.audio.play('bite'); navigator.vibrate?.(60); }
     if (s.phase === 'reeling' && wasIn !== this.inGreen) app.audio.play('click');
     if (s.phase === 'waiting') {
@@ -231,13 +233,13 @@ export class FishView implements View {
     this.cardBg.fillStyle(RARITY_TINT[sp.rarity], 1).fillRoundedRect(12, 46, CARD.w - 24, 172 - TRIM, 16);
     setArt(this.cardFish, fishArt(sp.id), Math.round((290 * (172 - TRIM)) / 172));
     this.cardFish.setTint(s.fish.golden ? GOLD_TINT : 0xffffff);
+    setArt(this.cardGold, fishArt(sp.id), Math.round((290 * (172 - TRIM)) / 172)).setVisible(!!s.fish.golden);
     c.top.setText(s.fish.golden ? 'A golden one!' : legend ? 'One of the six!' : 'You caught a fish');
     this.kept = res.kept;
     fit(c.name.setText(s.fish.golden ? `Golden ${sp.name}` : sp.name), 310);
     c.rarity.setText(getRarity(sp.rarity).label).setColor(RARITY_COLOR[sp.rarity]);
     c.info.setText(res.kept ? `${s.fish.sizeCm} cm, now in your aquarium` : `${s.fish.sizeCm} cm, sells for ${fmt(app.core.price(s.fish))} coins`);
     c.badge.setText([res.newSpecies ? 'New species!' : res.newBest ? 'New biggest!' : '', s.fish.perfect ? `Perfect +25%  ${'★'.repeat(app.core.state.luck)}${'☆'.repeat(Math.max(0, PERFECTS_FOR_LUCK - app.core.state.luck))}` : ''].filter(Boolean).join('   '));
-    if (s.fish.perfect && app.core.state.luck >= PERFECTS_FOR_LUCK) app.toast('Three perfect catches: a lucky shadow is coming', 'ui.sparkle');
     c.fact.setText(sp.fact);
     this.keep.setVisible(canKeep).setLabel(app.core.state.aquarium[sp.id] ? 'Swap in tank' : 'Keep in tank');
     if (!app.calm()) {
@@ -333,12 +335,13 @@ export class FishView implements View {
     this.school.setAlpha(show ? 1 : 0.35);
     for (const s of core.school.shadows) {
       seen.add(s.id);
-      const sp = getSpecies(s.fish.speciesId)!, p = this.shadowPos(s), legend = sp.rarity === 'legendary', shiny = legend || !!s.fish.golden;
+      const sp = getSpecies(s.fish.speciesId)!, p = this.shadowPos(s), legend = sp.rarity === 'legendary', shiny = legend || !!s.fish.golden || s.lucky;
+      const dim = !!getRegion(core.state.region).dark || darkness(core.state.clock) > 0.5, tint = s.lucky ? THEME.hex.lucky : shiny ? THEME.hex.glow : dim ? THEME.hex.moonlit : THEME.hex.silhouette;
       const size = (52 + Math.min(62, Math.sqrt(sp.avgSizeCm) * 4.6)) * lane(s.lane).scale;
       let img = this.swimmers.get(s.id);
       if (!img) { img = art(this.app.scene, fishSmallArt(sp.id), 0, 0); this.swimmers.set(s.id, img); this.school.add(img); }
       const glow = shiny && !this.app.calm() ? 0.15 * Math.sin(this.time * 5) : 0;
-      setArt(img, fishSmallArt(sp.id), size).setPosition(p.x, p.y).setFlipX(s.dir > 0).setTintFill(shiny ? 0xffd978 : THEME.hex.silhouette)
+      setArt(img, fishSmallArt(sp.id), size).setPosition(p.x, p.y).setFlipX(s.dir > 0).setTintFill(tint)
         .setAlpha(Math.min(1, s.age / 0.8, s.left / 1.5) * ((shiny ? 0.8 : 0.5) + glow));
     }
     for (const [id, img] of this.swimmers) if (!seen.has(id)) { img.destroy(); this.swimmers.delete(id); }
@@ -360,7 +363,7 @@ export class FishView implements View {
     const caught = this.resultOpen && s.outcome === 'caught', reeling = s.phase === 'reeling', full = !core.canCast(), learning = core.state.stats.caught < 3;
     let head = 'Ready to cast', sub = '', label = 'Cast', on = true;
     if (this.resultOpen && !caught) { head = s.outcome === 'lost' ? 'It swam off' : 'Too late, it got away'; sub = learning ? 'Hold moves the marker right. Letting go moves it left.' : 'No harm done. Cast again.'; on = false; }
-    else if (caught) { head = 'Nice catch!'; sub = this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
+    else if (caught) { head = 'Nice catch!'; sub = s.fish?.perfect && core.state.luck >= PERFECTS_FOR_LUCK ? 'Three perfect catches: a lucky shadow is coming.' : this.kept ? 'Safe in your aquarium.' : full ? 'The cooler is full now.' : `Off to the shop: cooler ${core.coolerCount}/${core.coolerCapacity}.`; }
     else if (s.phase === 'waiting') { head = 'Waiting for a bite'; sub = 'When the bobber dives, tap anywhere.'; label = 'Wait for it…'; on = false; }
     else if (s.phase === 'bite') { head = 'A bite!'; sub = 'Tap now!'; label = 'Hook it!'; }
     else if (reeling && learning) {
@@ -379,7 +382,7 @@ export class FishView implements View {
     if (sp) this.feel.setText(`Feels ${getRarity(sp.rarity).label}`).setColor(RARITY_COLOR[sp.rarity]);
     this.action.setLabel(label).setEnabled(on).setVisible(!caught);
     this.card.setVisible(caught);
-    this.again.setVisible(caught).setLabel(full ? 'OK' : 'Cast again');
+    this.again.setVisible(caught).setLabel(full ? 'OK' : 'Keep fishing');
     if (!caught) this.keep.setVisible(false);
     const two = caught && this.keep.root.visible;
     this.again.root.setX(two ? 279 : W / 2);
@@ -404,6 +407,7 @@ export class FishView implements View {
     if (!st.tips.includes('aim')) return 'You can choose: tap the shadow you want.';
     if (core.school.shadows.some((s) => getSpecies(s.fish.speciesId)!.rarity === 'legendary')) return 'That glow... it is the one from the letter!';
     if (core.school.shadows.some((s) => s.fish.golden)) return 'One of them is golden. Quick!';
+    if (core.school.shadows.some((s) => s.lucky)) return 'The pink one is your lucky shadow.';
     if (core.raining) return 'Rain: fish bite sooner and more of them come by.';
     if (core.special && getSpecies(core.special)!.region === region.id) return `Today ${getSpecies(core.special)!.name} sells for double.`;
     const want = st.requests.find((r) => getSpecies(r.speciesId)!.region === region.id);
@@ -421,7 +425,7 @@ export class FishView implements View {
   /** What the player sees now (for end-to-end tests). */
   get hint() {
     const s = this.session;
-    return { status: this.status.text, sub: this.sub.text, label: this.action.label.text, castEnabled: this.action.isEnabled && s.canCast && !this.resultOpen, cardVisible: this.card.visible, cardName: this.cardTexts.name.text, canKeep: this.keep.root.visible, needle: s.needle, zone: s.zoneCenter, meter: s.meter, grace: s.inGrace, shadows: this.app.core.school.shadows.map((x) => ({ ...this.shadowPos(x), species: x.fish.speciesId })), chest: s.chest };
+    return { status: this.status.text, sub: this.sub.text, label: this.action.label.text, castEnabled: this.action.isEnabled && s.canCast && !this.resultOpen, cardVisible: this.card.visible, cardName: this.cardTexts.name.text, canKeep: this.keep.root.visible, needle: s.needle, zone: s.zoneCenter, meter: s.meter, grace: s.inGrace, shadows: this.app.core.school.shadows.map((x) => ({ ...this.shadowPos(x), species: x.fish.speciesId, lucky: x.lucky })), chest: s.chest };
   }
 
   forceCatch(): boolean {

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { THEME, art, fishSmallArt, sceneArt, treasureArt } from '../art/manifest';
+import { GOLD_TINT, THEME, art, fishSmallArt, sceneArt, treasureArt } from '../art/manifest';
 import { FISH, getSpecies } from '../data/fish';
 import type { App, View } from '../ui/app';
 import { Button, CUT, W, fit, panel, text, title, wrap } from '../ui/kit';
@@ -46,13 +46,13 @@ export class AquariumView implements View {
       this.decor.removeAll(true);
       for (const t of TREASURES) if (core.state.treasures.includes(t.id)) this.decor.add(art(scene, treasureArt(t.id), t.x, t.y - CUT, t.size).setOrigin(0.5, 1));
     }
-    const key = kept.join();
+    const gold = core.state.goldTank, key = `${kept.join()}|${gold.join()}`;
     if (key === this.key) return;
     this.key = key;
     this.tank.removeAll(true);
     this.swimmers = kept.map((id, i) => {
       const sp = getSpecies(id)!, w = Math.min(150, 34 + Math.sqrt(sp.avgSizeCm) * 6.2) * (n > 18 ? 0.8 : 1);
-      const x = 40 + ((i * 0.755) % 1) * 310, y = 165 + ((i * 0.57) % 1) * (450 - CUT), img = art(scene, fishSmallArt(id), x, y, w);
+      const x = 40 + ((i * 0.755) % 1) * 310, y = 165 + ((i * 0.57) % 1) * (450 - CUT), img = art(scene, fishSmallArt(id), x, y, w).setTint(gold.includes(id) ? GOLD_TINT : 0xffffff);
       const pad = Math.max(0, 48 - w * 0.55) / img.scale;
       img.setInteractive({ hitArea: { x: 0, y: -pad / 2, w: img.width, h: img.height + pad }, hitAreaCallback: (a: { y: number; h: number }, _x: number, py: number) => py >= a.y && py <= a.y + a.h && _x >= 0 && _x <= img.width });
       img.on('pointerup', () => { if (!this.app.modals.open) showFish(this.app, id); });

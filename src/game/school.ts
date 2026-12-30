@@ -15,6 +15,8 @@ export interface Shadow {
   /** Seconds until it swims off. */
   left: number;
   age: number;
+  /** The Rare or Epic one that three perfect catches bring. */
+  lucky: boolean;
 }
 
 export const LANES = 3;
@@ -28,10 +30,10 @@ export class School {
   private key = '';
   private nextId = 1;
 
-  constructor(private readonly rng: Rng, private readonly roll: () => CaughtFish) {}
+  constructor(private readonly rng: Rng, private readonly roll: () => { fish: CaughtFish; lucky: boolean }) {}
 
-  /** `key` names the water and the time of day: when it changes, other fish swim here. */
-  tick(dt: number, key: string, hurry = 1): void {
+  /** `key` names the water and the time of day: when it changes, other fish swim here. Fish only leave while the player can choose. */
+  tick(dt: number, key: string, hurry = 1, choosing = true): void {
     if (key !== this.key) {
       this.key = key;
       this.shadows = [];
@@ -39,7 +41,7 @@ export class School {
     }
     for (const s of this.shadows) {
       s.age += dt;
-      s.left -= dt;
+      if (choosing) s.left -= dt;
       s.x += s.dir * s.speed * dt;
       if (s.x > 1) { s.x = 1; s.dir = -1; }
       if (s.x < 0) { s.x = 0; s.dir = 1; }
@@ -53,8 +55,8 @@ export class School {
   }
 
   private spawn(lane: number): void {
-    const fish = this.roll(), [a, b] = STAY[getSpecies(fish.speciesId)!.rarity];
-    this.shadows.push({ id: this.nextId++, lane, fish, x: this.rng(), dir: this.rng() < 0.5 ? 1 : -1, speed: randRange(this.rng, 0.05, 0.14), left: randRange(this.rng, a, b), age: 0 });
+    const { fish, lucky } = this.roll(), [a, b] = STAY[getSpecies(fish.speciesId)!.rarity];
+    this.shadows.push({ id: this.nextId++, lane, fish, x: this.rng(), dir: this.rng() < 0.5 ? 1 : -1, speed: randRange(this.rng, 0.05, 0.14), left: randRange(this.rng, a, b), age: 0, lucky });
   }
 
   remove(s: Shadow): void {

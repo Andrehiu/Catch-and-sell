@@ -61,6 +61,8 @@ export interface GameState {
   tips: string[];
   /** Added in v1.1. Species id → golden ones caught. */
   golds: Record<string, number>;
+  /** Added in v1.1. Species whose fish in the aquarium is a golden one. */
+  goldTank: string[];
   /** Added in v1.1. Treasures found (src/data/treasures.ts). */
   treasures: string[];
   /** Added in v1.1. Perfect catches towards the next lucky shadow (0..3). */
@@ -100,6 +102,7 @@ export function createDefaultState(now: Date = new Date()): GameState {
     lastSeen: 0,
     tips: [],
     golds: {},
+    goldTank: [],
     treasures: [],
     luck: 0,
     special: null,

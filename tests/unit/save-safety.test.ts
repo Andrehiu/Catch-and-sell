@@ -55,6 +55,14 @@ describe('saves survive accidents', () => {
     expect(loadState(store).treasures).toEqual([]);
   });
 
+  it('starting over on v1.0 is not undone by the extras copy either', () => {
+    const store = memory(), s = rich();
+    saveState(store, { ...s, stats: { ...s.stats, caught: 40 }, treasures: ['anchor'] });
+    const { golds: _g, goldTank: _k, treasures: _t, luck: _l, special: _s, ...fresh } = createDefaultState();
+    store.setItem(SAVE_KEY, JSON.stringify(fresh));
+    expect(loadState(store).treasures).toEqual([]);
+  });
+
   it('nonsense in the v1.1 fields is dropped', () => {
     const s = parseSave(JSON.stringify({ ...rich(), golds: { nessie: 3, mangrove_jack: -1 }, treasures: ['anchor', 'anchor', 'moon'], luck: 99, special: { date: 4 } }));
     expect(s).toMatchObject({ golds: {}, treasures: ['anchor'], luck: 3, special: null });

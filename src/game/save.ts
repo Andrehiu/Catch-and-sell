@@ -105,6 +105,7 @@ export function parseSave(raw: string | null, now: Date = new Date()): GameState
     lastSeen: isNum(data.lastSeen) && data.lastSeen > 0 ? data.lastSeen : 0,
     tips: strings(data.tips),
     golds: Object.fromEntries(Object.entries(numbers(data.golds)).filter(([id]) => getSpecies(id))),
+    goldTank: strings(data.goldTank).filter((id) => isObj(data.aquarium) && isNum(data.aquarium[id])),
     treasures: strings(data.treasures).filter((id) => getTreasure(id)),
     luck: Math.min(3, count(data.luck)),
     special: isObj(data.special) && typeof data.special.date === 'string' && typeof data.special.speciesId === 'string' && getSpecies(data.special.speciesId) ? { date: data.special.date, speciesId: data.special.speciesId } : null,
@@ -152,7 +153,9 @@ function withExtras(state: GameState, raw: string, storage: StorageLike): GameSt
   const extras = storage.getItem(EXTRAS_KEY);
   if (!extras) return state;
   try {
-    return parseSave(JSON.stringify({ ...state, ...JSON.parse(extras) }));
+    const { caught, ...more } = JSON.parse(extras) as Record<string, unknown>;
+    if (state.stats.caught < count(caught)) return state; // started over in the older version
+    return parseSave(JSON.stringify({ ...state, ...more }));
   } catch {
     return state;
   }
@@ -171,7 +174,7 @@ export function saveState(storage: StorageLike | null, state: GameState): boolea
     const raw = serializeState(state);
     storage?.setItem(SAVE_KEY, raw);
     storage?.setItem(COPY_KEY, raw);
-    storage?.setItem(EXTRAS_KEY, JSON.stringify({ golds: state.golds, treasures: state.treasures, luck: state.luck }));
+    storage?.setItem(EXTRAS_KEY, JSON.stringify({ caught: state.stats.caught, golds: state.golds, goldTank: state.goldTank, treasures: state.treasures, luck: state.luck }));
     return !!storage;
   } catch {
     return false;

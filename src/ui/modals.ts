@@ -28,10 +28,12 @@ export class Modals {
     const shade = scene.add.rectangle(0, 0, W, H, 0x2b2119, 0.5).setOrigin(0, 0).setInteractive();
     // after a card closes, a second tap must not hit what was under it
     // (the clock is read at the tap: a timer would run late on a busy phone and swallow real taps)
-    scene.add.rectangle(0, 0, W, H, 0, 0).setOrigin(0, 0).setDepth(99).setInteractive(new Phaser.Geom.Rectangle(0, 0, W, H), () => performance.now() - this.closedAt < GUARD_MS);
+    scene.add.rectangle(0, 0, W, H, 0, 0).setOrigin(0, 0).setDepth(99).setInteractive(new Phaser.Geom.Rectangle(0, 0, W, H), () => this.guarding);
     this.root = scene.add.container(0, 0, [shade]).setDepth(100).setVisible(false);
   }
 
+  /** A card closed a moment ago: a second tap must do nothing. */
+  get guarding(): boolean { return performance.now() - this.closedAt < GUARD_MS; }
   get open(): string | null { return this.current?.spec.name ?? null; }
 
   /** build() adds the parts and returns the card's height. */

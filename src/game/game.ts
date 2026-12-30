@@ -176,36 +176,35 @@ export class Game {
   /** Cast at a shadow: that fish bites. Without one, whatever comes along. */
   aim(s: Shadow | null): void {
     this.target = s?.fish ?? null;
-    if (s) this.school.remove(s);
+    if (!s) return;
+    if (s.lucky) this.state.luck = 0; // spent on the cast, so a lucky shadow that swims off comes back
+    this.school.remove(s);
   }
 
-  /** Shadows swim on while the player chooses. */
-  tickSchool(dt: number): void {
-    this.school.tick(dt, `${this.state.region} ${this.night}`, this.raining ? 2 : 1);
+  /** Shadows swim on and new ones arrive; they only leave while the player can choose. */
+  tickSchool(dt: number, choosing = true): void {
+    this.school.tick(dt, `${this.state.region} ${this.night}`, this.raining ? 2 : 1, choosing);
   }
 
-  private rollShadow(): CaughtFish {
+  private rollShadow(): { fish: CaughtFish; lucky: boolean } {
     const s = this.state, opts = this.rollOptions();
-    if (s.luck >= PERFECTS_FOR_LUCK) {
+    if (s.luck >= PERFECTS_FOR_LUCK && !this.school.shadows.some((x) => x.lucky)) {
       const good = poolFor(s.region, this.night).filter((f) => f.rarity === 'rare' || f.rarity === 'epic');
       if (good.length) {
-        s.luck = 0;
         const sp = good.length > 1 && this.rng() < 0.3 ? good[good.length - 1] : good[0];
-        return { speciesId: sp.id, sizeCm: rollSize(this.rng, sp.avgSizeCm) };
+        return { fish: { speciesId: sp.id, sizeCm: rollSize(this.rng, sp.avgSizeCm) }, lucky: true };
       }
     }
     const fish = rollCatch(this.rng, s.region, { ...opts, luck: (opts.luck ?? 1) * SHADOW_LUCK });
     if (getSpecies(fish.speciesId)!.rarity !== 'legendary' && s.stats.caught >= GOLDEN_FROM && this.rng() < GOLDEN_CHANCE) fish.golden = true;
-    return fish;
+    return { fish, lucky: false };
   }
 
-  rollFish(rng: Rng = this.rng): CaughtFish {
-    if (this.target) {
-      const fish = this.target;
-      this.target = null;
-      return fish;
-    }
-    return rollCatch(rng, this.state.region, this.rollOptions());
+  /** The fish that was cast at. With no shadow in sight, one that nobody saw, at the same odds. */
+  rollFish(): CaughtFish {
+    const fish = this.target ?? this.rollShadow().fish;
+    this.target = null;
+    return fish;
   }
 
   // ---- cooler and logbook ----
@@ -251,17 +250,20 @@ export class Game {
     this.held = null;
   }
 
-  /** Can the fish on the card go to the aquarium? One of each species; a bigger one replaces a smaller one. */
+  /** Can the fish on the card go to the aquarium? One of each species; a bigger one replaces a smaller one, and a golden one replaces an ordinary one. */
   canKeep(fish: CaughtFish): boolean {
-    return this.state.cooler.includes(fish) && fish.sizeCm > (this.state.aquarium[fish.speciesId] ?? 0);
+    const s = this.state, id = fish.speciesId, goldKept = s.goldTank.includes(id);
+    if (!s.cooler.includes(fish)) return false;
+    return !!fish.golden === goldKept ? fish.sizeCm > (s.aquarium[id] ?? 0) : !!fish.golden;
   }
 
   keep(fish: CaughtFish): boolean {
     if (!this.canKeep(fish)) return false;
     const s = this.state;
-    const smaller = s.aquarium[fish.speciesId];
-    s.cooler.splice(s.cooler.indexOf(fish), 1, ...(smaller ? [{ speciesId: fish.speciesId, sizeCm: smaller }] : [])); // the smaller one goes to the shop
-    s.aquarium[fish.speciesId] = fish.sizeCm;
+    const id = fish.speciesId, before = s.aquarium[id], wasGold = s.goldTank.includes(id);
+    s.cooler.splice(s.cooler.indexOf(fish), 1, ...(before ? [{ speciesId: id, sizeCm: before, ...(wasGold ? { golden: true } : {}) }] : [])); // the other one goes to the shop
+    s.aquarium[id] = fish.sizeCm;
+    if (fish.golden && !wasGold) s.goldTank.push(id);
     this.held = null;
     this.emit();
     return true;

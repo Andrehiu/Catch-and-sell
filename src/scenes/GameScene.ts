@@ -70,7 +70,7 @@ export class GameScene extends Phaser.Scene {
     const rng: Rng = Number.isFinite(seed) ? mulberry32(seed) : Math.random;
 
     this.core = new Game(config, this.slot.load(), () => new Date(), rng);
-    const session = new FishingSession(rng, config, () => this.core.rollFish(rng), () => ({ bite: this.core.biteFactor, zone: this.core.zoneFactor, chest: this.core.chestChance }));
+    const session = new FishingSession(rng, config, () => this.core.rollFish(), () => ({ bite: this.core.biteFactor, zone: this.core.zoneFactor, chest: this.core.chestChance }));
     this.modals = new Modals(this);
     this.wasNight = isNight(this.core.state.clock);
 

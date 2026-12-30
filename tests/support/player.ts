@@ -14,12 +14,12 @@ export function playThrough(seed: number, maxHours: number) {
   const cfg = makeConfig(false);
   let t = 0;
   const g = new Game(cfg, createDefaultState(new Date(0)), () => new Date(t * 1000), rng);
-  const s = new FishingSession(rng, cfg, () => g.rollFish(rng), () => ({ bite: g.biteFactor, zone: g.zoneFactor, chest: g.chestChance }));
+  const s = new FishingSession(rng, cfg, () => g.rollFish(), () => ({ bite: g.biteFactor, zone: g.zoneFactor, chest: g.chestChance }));
   const log: Record<string, number> = {};
   const mark = (k: string) => { log[k] ??= Math.round(t / 6) / 10; };
   const DT = 1 / 40, LAG = 10;
   let full = 0, casts = 0, caught = 0, chests = 0;
-  const step = (hold = false) => { t += DT; g.tick(DT); g.tickShop(DT); return s.update(DT, hold); };
+  const step = (hold = false) => { t += DT; g.tick(DT); g.tickSchool(DT, s.canCast); g.tickShop(DT); return s.update(DT, hold); };
   const pause = (sec: number) => { for (let i = 0; i < sec / DT; i++) step(); };
   const buy = () => {
     // boats first when close, otherwise the cheapest thing on sale that isn't dearer than the next boat
@@ -43,7 +43,7 @@ export function playThrough(seed: number, maxHours: number) {
     g.state.requests.forEach((r, i) => { if (getSpecies(r.speciesId)!.region !== g.state.region) g.skipRequest(i); });
     if (!g.canCast()) { full += DT; step(); continue; }
     // look, then cast at the most interesting shadow
-    for (let i = 0; i < 1.2 / DT; i++) { step(); g.tickSchool(DT); }
+    for (let i = 0; i < 1.2 / DT; i++) step();
     const worth = (f: { speciesId: string; sizeCm: number }) => g.price(f) * (g.state.dex[f.speciesId] ? 1 : 5);
     g.aim([...g.school.shadows].sort((a, b) => worth(b.fish) - worth(a.fish))[0] ?? null);
     s.cast(); casts++;

@@ -14,10 +14,10 @@ Fish six waters, let the shop sell the catch, buy better gear, and fill the book
 Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, customers, letters, goals) and `src/game/config.ts`.
 
 ## Fishing
-- **Shadows:** three swim by at a time, in the shape of the real fish. Tap one and that fish bites; the Cast button takes any of them. Better fish leave sooner. Each shadow has half the rod's luck, because you choose among three.
-- **Golden fish:** a rare glowing shadow of any ordinary fish, worth 5×. The logbook marks the kinds you have.
+- **Shadows:** three swim by at a time, in the shape of the real fish. Tap one and that fish bites; the Cast button takes any of them. Better fish leave sooner, but none leave while a line is out or the cooler is full. Each shadow has half the rod's luck, because you choose among three.
+- **Golden fish:** a rare glowing shadow of any ordinary fish, worth 5×. The logbook marks the kinds you have, and one kept in the aquarium stays golden.
 - **Chest:** sometimes stands on the track outside the green. Rest the marker on it for 0.8 s, then land the fish: one of 8 treasures for the aquarium, later coins. It costs the perfect catch.
-- **Lucky shadow:** every third perfect catch brings a Rare or Epic shadow.
+- **Lucky shadow:** three perfect catches bring a pink Rare or Epic shadow. It keeps coming back until you cast at it.
 - **Rain:** 90 s in every 7 minutes. Bites come sooner and shadows return faster.
 - **Bite:** 1.5 s to tap, anywhere on the screen. Missing costs nothing.
 - **Reel:** hold pushes the marker right, letting go lets it drift left. In the green the meter fills, outside it drains slowly. An empty meter means the fish swims off.
@@ -48,7 +48,7 @@ One fish a day, picked by the date, sells for double (from the second boat on).
 Six regulars, up to three requests at a time. A request fills as those fish sell. Each one filled gives a heart; hearts open their story at 1, 4 and 9.
 
 ## Pacing
-A bot that never misses reaches the boats at about 7, 26, 62, 116 and 175 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
+A bot that never misses reaches the boats at about 6, 22, 54, 107 and 161 minutes and the ending at about 3 hours of play. People miss and look around, so expect more (guess: 4 to 5 hours). Checked by `tests/unit/progress.test.ts`.
 
 ## Saving
 On the phone only (`localStorage`), after every change (`src/game/save.ts`). Safety nets: a second copy (survives a rollback to an older version), a one-time copy of a pre-1.0 save, a save this version can't read is set aside, and a tab that is out of date stops saving.

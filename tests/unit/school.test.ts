@@ -54,8 +54,42 @@ describe('shadows', () => {
       expect(g.state.luck).toBe(PERFECTS_FOR_LUCK);
       g.tickSchool(0.05);
       expect(['rare', 'epic']).toContain(getSpecies(g.school.shadows[0].fish.speciesId)!.rarity);
+      const lucky = g.school.shadows[0];
+      expect(lucky.lucky).toBe(true);
+      swim(g, 3);
+      expect(g.school.shadows.filter((s) => s.lucky)).toHaveLength(1); // one at a time
+      swim(g, 60); // it swims off uncaught: the luck is not lost
+      expect(g.state.luck).toBe(PERFECTS_FOR_LUCK);
+      g.aim(g.school.shadows.find((s) => s.lucky) ?? lucky);
       expect(g.state.luck).toBe(0);
     }
+  });
+
+  it('new shadows arrive while a line is out, and none leave', () => {
+    const g = game();
+    swim(g, 3);
+    for (let i = 0; i < 10; i++) {
+      g.aim(g.school.shadows[0]);
+      for (let k = 0; k < 100; k++) g.tickSchool(0.05, false);
+      expect(g.school.shadows).toHaveLength(LANES);
+    }
+    const ids = g.school.shadows.map((s) => s.id);
+    for (let k = 0; k < 2000; k++) g.tickSchool(0.05, false);
+    expect(g.school.shadows.map((s) => s.id)).toEqual(ids);
+  });
+
+  it('a golden fish stays golden in the aquarium, and beats a bigger ordinary one', () => {
+    const g = game(), big = { speciesId: 'yellowstripe_scad', sizeCm: 24 }, gold = { speciesId: 'yellowstripe_scad', sizeCm: 18, golden: true };
+    g.addCatch(big, true); g.keep(big);
+    g.addCatch(gold, true);
+    expect(g.keep(gold)).toBe(true);
+    expect(g.state.goldTank).toEqual(['yellowstripe_scad']);
+    expect(g.state.cooler).toEqual([big]);
+    const bigger = { speciesId: 'yellowstripe_scad', sizeCm: 25 }, better = { ...gold, sizeCm: 22 };
+    g.addCatch(bigger, true);
+    expect(g.canKeep(bigger)).toBe(false);
+    g.addCatch(better, true); g.keep(better);
+    expect(g.state.cooler).toContainEqual(gold);
   });
 });
 
