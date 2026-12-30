@@ -26,5 +26,5 @@ for (let i = 0; i < tries; i++) {
     process.exit(0);
   } catch (e) { why = e.cause?.code ?? e.message; }
 }
-console.error(`live: NOT live. ${why}. Look at the deploy run first; if the page is broken, follow "Roll back" in CLAUDE.md.`);
+console.error(`live: NOT live. ${why}. Look at the deploy run first; if the page is broken, follow "Roll back" in CLAUDE.md or docs/planner.md.`);
 process.exit(1);

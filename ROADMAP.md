@@ -1,12 +1,16 @@
 # Roadmap
 
-## Current state (2026-12-28)
-- **Live:** v0.1.1, awaiting the owner's playtest.
-- **Not merged:** `v0.1.2-reel-feel` (calmer reel, catch card, sale toast) and `share-qr` (QR card, corrected live link).
+## Current state (2026-12-30)
+- **Live:** v0.1.1 (commit 4675e2f), awaiting the owner's playtest.
+- **Rules:** dev-sop v2.8 lite (`CLAUDE.md`). `main` can be ahead of the live commit by docs-only changes, so give `npm run live` the commit above.
+- **Not merged:** both branch from before the dev-sop rules and merged cleanly on 2026-12-30; rerun `npm run qa` after merging.
+  - `v0.1.2-reel-feel`: calmer reel, catch card, sale toast. Gameplay, so it needs the owner's "ship".
+  - `share-qr`: QR card and README link fix.
 - **Next:** the owner plays v0.1.2 and says "ship" or lists changes; then v0.2.
-- Follows dev-sop v2.7 lite, as its first trial. Note here what the rules lacked and what was never used.
-  - Lacked: the kit's `build.mjs --stamp` would have overwritten this game's `version.json` and silenced its update bar, so the build writes the commit itself.
-  - Lacked: a build id taken from `GITHUB_SHA` breaks rollback, because it names the newest commit, not the one published.
+- **With the next game release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade`. Held back from the v2.8 upgrade because it changes only messages here and would have redeployed the game.
+- **Lacked in dev-sop** (report there):
+  - v2.7: `build.mjs --stamp` overwrote this game's `version.json`; a build id from `GITHUB_SHA` breaks rollback.
+  - v2.8: `--upgrade` updates scripts only, so rule changes are merged by hand; it still says to add `--stamp` and `check` where the project already covers both; "fresh eyes" covers features only, so a gameplay or balance change like the calmer reel gets none.
 
 ## v0.1 — pixel prototype (done — awaiting playtest)
 Goal: the core loop is playable on a phone and feels good.

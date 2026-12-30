@@ -1,6 +1,6 @@
 // PreToolUse hook (Bash). Exit 2 blocks the call. It catches mistakes, not a determined bypass: host branch protection and CI are the real gate.
 //  - git commit: scans the command itself (so the message too), the identity the commit would carry, then the whole repo.
-//  - git push: blocks force pushes, and pushes to the live branch unless that command starts with SHIP_OK=1 (after the ship rules are met).
+//  - git push: blocks force pushes, and pushes to the live branch unless that command starts with SHIP_OK=1 (planner, after the ship rules are met).
 // Only commands that really run git count; text that mentions one (a commit message, a search, a heredoc) does not.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -92,7 +92,7 @@ async function main() {
     const refs = plain.slice(1).map((r) => r.split(':').pop().replace(/^refs\/heads\//, ''));
     const here = run(dir, 'symbolic-ref', '--short', 'HEAD');
     const toLive = args.includes('--all') || (refs.length ? refs.some((r) => r === live || (r === 'HEAD' && here === live)) : here === live);
-    if (toLive && !shipOk) block(`push to the live branch (${live}). Start the command with SHIP_OK=1 only once the ship rules in CLAUDE.md are met.`);
+    if (toLive && !shipOk) block(`push to the live branch (${live}). Coders and testers never do this. A planner starts the command with SHIP_OK=1 once the ship rules are met.`);
   }
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
