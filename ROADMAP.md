@@ -1,11 +1,13 @@
 # Roadmap
 
-## Current state (2026-12-31)
+## Current state (2027-01-01)
 - **Live:** v1.2 plus faster rain (commit cbaaaa5).
 - **Roll back to:** 1225ea6 (v1.1). v1.2 progress survives it, but v1.1 may sell a fish that was set aside for a wish.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
-- **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card.
-- **Next:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
+- **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
+- **Next: v1.3, nicer fishing graphics (owner's ask, 2026-12-31).** The owner finds the game fun and leans to look B: boat on top, the fish swimming and fighting in view below the water. They want it much nicer than the first mock-up. Waiting on their picks from a board of 12 styles. Then: a moving Coral Bay mock-up in that style, their yes, a frame-rate check, and only then the other five waters.
+- **What was weak in the first mock-up of B:** flat shapes, coral that looks cut out, light that never touches the fish or boat, no sense of near and far.
+- **After that:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
