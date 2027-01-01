@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const SHOT = 'docs/screenshots/v1.2';
+const SHOT = 'docs/screenshots/v1.3';
 const ACTION = { x: 195, y: 718 };
 const AGAIN = { x: 279, y: 718 };
 const KEEP = { x: 112, y: 718 };
@@ -367,6 +367,29 @@ test('tapping a shadow casts at that fish', async ({ page }) => {
   await dbg(page, 'forceCatch');
   await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
   expect(Object.keys((await state(page)).dex)).toEqual([s.species]);
+});
+
+test('a fish you know swims in colour, a new one is a dark shape', async ({ page }) => {
+  await closeAll(page);
+  await page.waitForFunction(() => (window as any).__debug.hint().shadows.length === 3);
+  expect((await hint(page)).shadows.map((s: any) => s.dark)).toEqual([true, true, true]);
+  const all = Object.fromEntries((await hint(page)).shadows.map((s: any) => [s.species, { count: 1, best: 20 }]));
+  await dbg(page, 'give', { dex: all });
+  await page.waitForFunction(() => (window as any).__debug.hint().shadows.some((s: any) => !s.dark));
+  const after = (await hint(page)).shadows;
+  for (const s of after) expect(s.dark).toBe(!all[s.species]);
+});
+
+test('no letter covers a fish while it jumps', async ({ page }) => {
+  await closeAll(page);
+  await hookOne(page);
+  await page.evaluate(() => { const d = (window as any).__debug; (window as any).seen = []; const look = () => { if (d.hint().leaping) (window as any).seen.push(d.modal()); requestAnimationFrame(look); }; look(); });
+  await dbg(page, 'forceCatch');
+  expect((await hint(page)).cardVisible).toBe(false);
+  await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
+  const seen = await page.evaluate(() => (window as any).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every((m: unknown) => m === null)).toBe(true);
 });
 
 test('a chest beside a golden fish goes to the aquarium', async ({ page }) => {

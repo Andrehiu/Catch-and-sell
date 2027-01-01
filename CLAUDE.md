@@ -46,7 +46,7 @@ npm run live     # is the live page up, and is it this commit? (after a docs-onl
 
 ## Product rules (owner decisions, don't change without asking)
 1. **Phone first.** Design for portrait 390×844 CSS px. Touch targets ≥ 44 px. The layout gets shorter down to 690 px high (`CUT` in `src/ui/kit.ts`), then scales.
-2. **Art is swappable.** Painted storybook (style D).
+2. **Art is swappable.** Soft 3D toys, calm mood (the owner's pick, 2027-01-01). The shop, the aquarium, the people and the small items are still painted (style D).
    - All visuals load through one art manifest (`src/art/manifest.ts`) keyed by id (`fish.giant_trevally`, `scene.coral_bay`, `ui.coin` …).
    - Game logic never references image files, colours of art, or sprite sizes directly.
 3. **Logic is separate from scenes.** Economy, rarity rolls, cooler, auto-sell, upgrades and saving live in `src/game/` as plain TypeScript with no Phaser imports, so they are unit-testable.
@@ -56,10 +56,10 @@ npm run live     # is the live page up, and is it this commit? (after a docs-onl
 7. **Debug mode**: `?debug=1` in the URL speeds up timers and allows forcing a bite, so e2e tests run fast. Never on by default.
 8. **Saved data must survive updates.** Never rename or reshape `catchandsell.save.v1` without a migration.
 
-## Style D (painted storybook) palette
+## Look
 Colours, fonts and sizes live in `THEME` (`src/art/manifest.ts`); don't repeat them in views. Paper cream, brown ink, one terracotta accent for the main action on each screen.
 Serif titles, rounded sans for everything else, body text ≥ 13 px. Rarity is always text as well as colour.
-Pictures are drawn by code in `art/` and baked with `npm run art`; never edit `public/art/` by hand. Look at `node art/sheet.mjs` after changing one.
+Pictures come from code; never edit `public/art/` by hand. Fish, waters and boats: 3D toys made with Blender in `art/toy/` (its README has the steps). The rest: drawn in `art/`, baked with `npm run art`. Look at `node art/sheet.mjs` after changing a fish.
 
 ## Privacy and security
 - Security level: **offline** (`security.json`). A trigger in `docs/security.md` (new host, package, key, personal data, public access, looser check) stops the work until the owner has seen the warning there and said yes.

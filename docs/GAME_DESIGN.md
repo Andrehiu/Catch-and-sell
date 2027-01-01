@@ -14,7 +14,7 @@ Fish six waters, let the shop sell the catch, buy better gear, and fill the book
 Numbers live in the data files, not here: `src/data/` (fish, regions, upgrades, customers, letters, goals) and `src/game/config.ts`.
 
 ## Fishing
-- **Shadows:** three swim by at a time, in the shape of the real fish. Tap one and that fish bites; the Cast button takes any of them. Better fish leave sooner, but none leave while a line is out or the cooler is full. Each shadow has half the rod's luck, because you choose among three.
+- **Shadows:** three swim by at a time, in the shape of the real fish. A kind you have caught shows its colours; until then it is a dark shape. Tap one and that fish bites; the Cast button takes any of them. Better fish leave sooner, but none leave while a line is out or the cooler is full. Each shadow has half the rod's luck, because you choose among three.
 - **Golden fish:** a rare glowing shadow of any ordinary fish, worth 5×. The logbook marks the kinds you have, and one kept in the aquarium stays golden.
 - **Chest:** sometimes stands on the track outside the green. Rest the marker on it for 0.8 s, then land the fish: one of 8 treasures for the aquarium, later coins. It costs the perfect catch.
 - **Lucky shadow:** three perfect catches bring a pink Rare or Epic shadow. It keeps coming back until you cast at it.
@@ -58,7 +58,7 @@ A bot that never misses reaches the boats at about 5, 23, 59, 100 and 150 minute
 On the phone only (`localStorage`), after every change (`src/game/save.ts`). Safety nets: a second copy (survives a rollback to an older version), a one-time copy of a pre-1.0 save, a save this version can't read is set aside, and a tab that is out of date stops saving.
 
 ## Look and sound
-Painted storybook (style D): watercolour scenes, paper cards, serif titles. All art is drawn by code in `art/` and baked to `public/art/` with `npm run art`.
+Soft 3D toys in a calm mood for the fish, waters, boats and angler (made with Blender in `art/toy/`, shown as plain pictures). The fishing screen is a cutaway: the boat on top, the fish seen below the surface. Paper cards and serif titles. The shop, aquarium, people and small items are still watercolour (`npm run art`).
 Sound and music are generated while playing (`src/audio/audio.ts`), so there are no sound files and nothing to license.
 
 ## Later

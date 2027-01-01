@@ -5,12 +5,25 @@
 - **Roll back to:** 1225ea6 (v1.1). v1.2 progress survives it, but v1.1 may sell a fish that was set aside for a wish.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
-- **Next: v1.3, nicer fishing graphics (owner's ask, 2026-12-31).** Look B (boat on top, fish seen below the water) in a soft 3D toy style, calm mood: the owner's pick, 2027-01-01. A moving mock-up of Coral Bay is ready in `art/toy/`. Waiting on their yes to the look, and to Blender as the tool that makes the pictures (the game would still load only pictures). Then: Coral Bay in the real game, a frame-rate check, the other five waters, six boats, 36 fish, and the other screens to match.
-- **What was weak in the first mock-up of B:** flat shapes, coral that looks cut out, light that never touches the fish or boat, no sense of near and far.
+- **v1.3, the toy look, is built on the work branch** (brief below); release it after the checks, then the shop, aquarium and regulars in the same style if the owner likes it.
 - **After that:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
 - **With the next release:** refresh `scripts/` with dev-sop's `setup.mjs . lite --upgrade` (messages only here).
+
+## v1.3: toys in the water
+- **Goal:** the fishing screen looks much nicer: a soft 3D toy world, calm mood (the owner's pick, 2027-01-01; Blender approved as the tool that makes the pictures).
+- **Why:** "Game is fun, improve the graphics of the fishing part."
+- **Done looks like:** all six waters, six boats, the angler and 36 fish in one style; you see the fish under the boat, on the hook and jumping out; the frame rate stays within a tenth of v1.2; `npm run qa` green.
+- **Out of scope:** rules, balance, the save, new packages, the shop, aquarium and regulars (still painted).
+- **Risks:** the pictures are bigger (2.5 MB instead of 1.7 MB, once, then offline); dark fish must stay readable in every water.
+
+Choices made for the owner (option not taken):
+1. A kind you have caught swims in full colour; a new one stays a dark shape until you land it (all in colour, which spoils the surprise).
+2. All six waters change at once (Coral Bay first, mixed with the old style).
+3. Shop, aquarium and regulars wait for your verdict on this (redo everything first).
+4. A caught fish jumps for 0.75 s before its card shows (card at once).
+5. The app icon shows the new toy fish (keep the painted one).
 
 ## v1.2: at the counter
 - **Goal:** the shop half gets choices too, and what you know about fish pays off.

@@ -15,7 +15,7 @@ import { Button, fit, fmt, text, title, wrap } from '../ui/kit';
 const L = -171 + 24; // left edge of the text inside a card
 
 /** A strip cut from a region's painting, with rounded corners drawn over it. */
-function postcard(scene: Phaser.Scene, id: string, x: number, y: number, w: number, h: number, from = 250): Phaser.GameObjects.Image {
+function postcard(scene: Phaser.Scene, id: string, x: number, y: number, w: number, h: number, from = 158): Phaser.GameObjects.Image {
   const img = art(scene, thumbArt(id), x, y, w).setOrigin(0, 0), k = img.width / 390;
   img.setCrop(0, from * k, img.width, (h / w) * 390 * k);
   return img.setY(y - from * (w / 390));
@@ -79,7 +79,7 @@ export function showTravel(app: App): void {
     REGIONS.forEach((r, i) => {
       const y = 62 + i * 76, open = app.core.regionOpen(r.id), here = app.core.state.region === r.id;
       const list = speciesInRegion(r.id), found = list.filter((f) => app.core.state.dex[f.id]).length;
-      const pic = c.add(postcard(c.scene, r.id, L, y, 294, 68, 236));
+      const pic = c.add(postcard(c.scene, r.id, L, y, 294, 68, 158));
       c.add(c.scene.add.graphics().lineStyle(8, THEME.hex.paper, 1).strokeRoundedRect(L - 4, y - 4, 302, 76, 16)); // rounds the corners
       if (!open) pic.setTint(0x8f8f8f).setAlpha(0.55);
       c.add(c.scene.add.graphics().fillStyle(THEME.hex.paper, here ? 0.97 : 0.88).fillRoundedRect(L + 6, y + 8, 196, 52, 12));
@@ -97,7 +97,7 @@ export function showTravel(app: App): void {
 export function showNewWaters(app: App, id: RegionId): void {
   const r = getRegion(id), boat = getUpgrade('boat').tiers[REGIONS.indexOf(r)].name;
   app.modals.show('new-waters', (c) => {
-    c.add(postcard(c.scene, id, L, 24, 294, 180, 180));
+    c.add(postcard(c.scene, id, L, 24, 294, 180, 128));
     c.add(c.scene.add.graphics().lineStyle(8, THEME.hex.paper, 1).strokeRoundedRect(L - 4, 20, 302, 188, 18));
     c.add(text(c.scene, 0, 226, `The ${boat.toLowerCase()} is yours`, 15, THEME.soft));
     c.add(fit(title(c.scene, 0, 254, r.name, 28), 294));

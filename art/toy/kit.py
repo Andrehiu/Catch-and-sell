@@ -1,7 +1,7 @@
 import bpy, bmesh, math, random
 from mathutils import Vector, Matrix, noise
 def lin(h):
-    h=h.lstrip('#'); c=[int(h[i:i+2],16)/255 for i in (0,2,4)]
+    h=h.lstrip('#'); h=''.join(x*2 for x in h) if len(h)==3 else h; c=[int(h[i:i+2],16)/255 for i in (0,2,4)]
     return tuple(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in c)+(1,)
 S=bpy.context.scene
 def reset():

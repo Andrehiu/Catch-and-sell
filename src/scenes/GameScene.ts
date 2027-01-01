@@ -237,7 +237,7 @@ export class GameScene extends Phaser.Scene {
       if (this.core.firstTime(night ? 'night' : 'morning')) this.toast(night ? 'Night falls. Different fish are biting' : 'Morning! The day fish are back', night ? 'ui.ic_moon' : 'ui.ic_sun');
     }
     const s = this.views.fish.session, hint = this.views.fish.hint;
-    if (this.tab === 'fish' && (!s.canCast || hint.cardVisible)) return;
+    if (this.tab === 'fish' && (!s.canCast || hint.cardVisible || hint.leaping)) return;
     for (const e of this.core.takeEvents()) {
       if (e.type === 'goal') { this.audio.play('goal'); this.toast(`${e.goal.title}: +${fmt(e.goal.reward)}`, 'ui.trophy'); }
       else if (e.type === 'letter') showLetter(this.app(), e.letter);

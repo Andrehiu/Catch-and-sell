@@ -11,9 +11,9 @@ import type { RarityId } from '../data/rarities';
 import { REGIONS } from '../data/regions';
 import { TREASURES } from '../data/treasures';
 
-const HEX = {
+const HEX = { dusk: 0x8f9bd8, rod: 0x8a5a38, rodLight: 0xd9a066,
   paper: 0xfaf3e6, paperDeep: 0xefe3cc, line: 0xd9c6a8, ink: 0x4a3b2e, accent: 0xb4583a, accentDeep: 0x94442b,
-  off: 0xddd0ba, green: 0x8dba8a, greenDeep: 0x4f8a55, gold: 0xe2b75a, night: 0x1c2450, silhouette: 0x274652, moonlit: 0xb4d3e6, lucky: 0xff9fb8, glow: 0xffd978, rain: 0xd3d9e4, white: 0xffffff, slot: 0xe6d7bd,
+  off: 0xddd0ba, green: 0x8dba8a, greenDeep: 0x4f8a55, gold: 0xe2b75a, night: 0x1c2450, silhouette: 0x1f3c4c, moonlit: 0xb4d3e6, lucky: 0xff9fb8, glow: 0xffd978, rain: 0xd3d9e4, white: 0xffffff, slot: 0xe6d7bd,
 } as const;
 
 export const THEME = {
@@ -37,10 +37,10 @@ export const RARITY_TINT: Record<RarityId, number> = {
   common: 0xece7dc, uncommon: 0xdfead6, rare: 0xd8e6ef, epic: 0xe6dcf0, legendary: 0xf8e6b4,
 };
 
-interface ArtEntry { file: string; w: number; h: number }
+interface ArtEntry { file: string; w: number; h: number; frame?: [number, number] }
 const e = (file: string, w: number, h: number): ArtEntry => ({ file, w, h });
 const UI: Record<string, [number, number]> = {
-  angler: [240, 190], angler_1: [240, 190], angler_2: [240, 190], angler_3: [240, 190], angler_4: [240, 190], angler_5: [240, 190],
+  angler_0: [260, 224], angler_1: [260, 224], angler_2: [260, 224], angler_3: [260, 224], angler_4: [260, 224], angler_5: [260, 224],
   bobber: [36, 48], coin: [48, 48], moon: [110, 110], sparkle: [32, 32], bubble: [24, 24], heart: [32, 32],
   boat_skiff: [200, 120], boat_riverboat: [200, 120], boat_icebreaker: [200, 120], boat_cruiser: [200, 120], boat_submersible: [200, 120],
   up_rod: [96, 96], up_bait: [96, 96], up_cooler: [96, 96], up_counter: [96, 96], up_sign: [96, 96], letter: [96, 96], trophy: [96, 96], gift_mei: [100, 100], gift_tomas: [100, 120], gift_pip: [100, 80], gift_ingrid: [70, 120], gift_oba: [110, 80], gift_cat: [130, 70], chest: [100, 100],
@@ -49,38 +49,47 @@ const ICONS = ['fish', 'shop', 'upgrades', 'aquarium', 'logbook', 'gear', 'map',
 
 export const fishArt = (speciesId: string) => `fish.${speciesId}`;
 export const fishSmallArt = (speciesId: string) => `fish_s.${speciesId}`;
+/** Eight frames of it swimming, facing left. */
+export const swimArt = (speciesId: string) => `swim.${speciesId}`;
+export const SWIM_FRAMES = 8;
+/** From the middle of a swimming picture to the mouth, as a part of its width. */
+export const MOUTH = { x: 0.33, y: 0.02 };
+/** The plants in front: frame 0 on the left, frame 1 on the right. */
+export const frontArt = (region: string) => `front.${region}`;
 export const sceneArt = (id: string) => `scene.${id}`;
 export const thumbArt = (id: string) => `thumb.${id}`;
 export const giftArt = (customer: string) => `ui.gift_${customer}`;
 export const treasureArt = (id: string) => `ui.tr_${id}`;
 export const customerArt = (id: string) => `ui.cust_${id}`;
 /** Pictures of the boats you can buy, by tier (tier 0 is the rowboat you start with). */
-export const boatArt = (tier: number) => ['ui.angler', 'ui.boat_skiff', 'ui.boat_riverboat', 'ui.boat_icebreaker', 'ui.boat_cruiser', 'ui.boat_submersible'][tier];
+export const boatArt = (tier: number) => ['ui.angler_0', 'ui.boat_skiff', 'ui.boat_riverboat', 'ui.boat_icebreaker', 'ui.boat_cruiser', 'ui.boat_submersible'][tier];
 
 /** The player aboard that boat, for the fishing screen. */
-export const anglerArt = (tier: number) => (tier ? `ui.angler_${tier}` : 'ui.angler');
+export const anglerArt = (tier: number) => `ui.angler_${tier}`;
 
 /** Multiplied over a picture to turn a fish golden. */
 export const GOLD_TINT = 0xffd35c;
 
 /** id → file and logical size (the size in game pixels at scale 1). */
 export const ART: Record<string, ArtEntry> = {
-  ...Object.fromEntries(FISH.flatMap((f) => [[fishArt(f.id), e(`fish_${f.id}`, 320, 180)], [fishSmallArt(f.id), e(`fish_${f.id}_s`, 320, 180)]])),
+  ...Object.fromEntries(FISH.flatMap((f) => [[fishArt(f.id), e(`fish_${f.id}`, 320, 180)], [fishSmallArt(f.id), e(`fish_${f.id}_s`, 320, 180)], [swimArt(f.id), { ...e(`swim_${f.id}`, 320, 180), frame: [288, 162] }]])),
   ...Object.fromEntries([...REGIONS.map((r) => r.id as string), 'shop', 'aquarium'].flatMap((id) => [[sceneArt(id), e(`scene_${id}`, 390, 844)], [thumbArt(id), e(`thumb_${id}`, 390, 844)]])),
+  ...Object.fromEntries(REGIONS.map((r) => [frontArt(r.id), { ...e(`front_${r.id}`, 60, 240), frame: [120, 480] }])),
   ...Object.fromEntries(CUSTOMERS.map((c) => [customerArt(c.id), e(`cust_${c.id}`, 110, 170)])),
   ...Object.fromEntries(Object.entries(UI).map(([id, [w, h]]) => [`ui.${id}`, e(id, w, h)])),
   ...Object.fromEntries(TREASURES.map((t) => [treasureArt(t.id), e(`tr_${t.id}`, 100, 100)])),
   ...Object.fromEntries(ICONS.map((id) => [`ui.ic_${id}`, e(`ic_${id}`, 48, 48)])),
 };
 
-/** Where each scene's painted sun is; the moon covers it at night. */
-const SUN: Record<string, readonly [number, number]> = { coral_bay: [292, 236], north_atlantic: [96, 226], amazon_river: [200, 214], sakura_coast: [86, 214] };
-export const moonSpot = (region: string): readonly [number, number] => SUN[region] ?? [300, 200];
-/** Where the rod hand is on every angler picture, from its centre, at scale 1. */
-export const ANGLER_HAND = { x: 74, y: -25 };
+/** What every fishing scene shares: where the moon goes at night, the water's surface, and the picture of the boat with the rod hand in it. */
+export const SCENE = { moon: [220, 142], surface: 315, boat: { x: 130, y: 228 }, hand: { x: 46, y: 39 }, front: 370 } as const;
 
 export function preloadArt(load: Phaser.Loader.LoaderPlugin): void {
-  for (const id of missingArt(load.textureManager)) load.image(id, `art/${ART[id].file}.webp`);
+  for (const id of missingArt(load.textureManager)) {
+    const url = `art/${ART[id].file}.webp`, f = ART[id].frame;
+    if (f) load.spritesheet(id, url, { frameWidth: f[0], frameHeight: f[1] });
+    else load.image(id, url);
+  }
 }
 /** Pictures that are not loaded (yet, or because the connection dropped). */
 export const missingArt = (textures: Phaser.Textures.TextureManager): string[] => Object.keys(ART).filter((id) => !textures.exists(id));
@@ -92,5 +101,5 @@ export function art(scene: Phaser.Scene, id: string, x: number, y: number, width
 }
 
 export function setArt(img: Phaser.GameObjects.Image, id: string, width = ART[id].w): Phaser.GameObjects.Image {
-  return img.setTexture(id).setScale(width / img.width);
+  return img.setTexture(id, 0).setScale(width / img.width);
 }
