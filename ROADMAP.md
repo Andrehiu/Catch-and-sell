@@ -6,6 +6,7 @@
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
 - **v1.3, the toy look, is built on the work branch** (brief below); release it after the checks, then the shop, aquarium and regulars in the same style if the owner likes it.
+- **Known, small:** a double tap on "Keep fishing" also casts (since v1.1). The pictures take about 160 MB unpacked, was 100: watch for reloads on old phones; loading swim sheets per water is the fix.
 - **After that:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.

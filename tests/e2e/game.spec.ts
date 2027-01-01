@@ -392,6 +392,19 @@ test('no letter covers a fish while it jumps', async ({ page }) => {
   expect(seen.every((m: unknown) => m === null)).toBe(true);
 });
 
+test('leaving while a fish jumps keeps its card for when you are back', async ({ page }) => {
+  await closeAll(page);
+  await hookOne(page);
+  await dbg(page, 'forceCatch');
+  expect((await hint(page)).leaping).toBe(true);
+  await goTab(page, 'shop');
+  await page.waitForTimeout(300);
+  await closeAll(page);
+  await goTab(page, 'fish');
+  await page.waitForFunction(() => (window as any).__debug.hint().cardVisible);
+  expect((await state(page)).stats.caught).toBe(1);
+});
+
 test('a chest beside a golden fish goes to the aquarium', async ({ page }) => {
   await closeAll(page);
   await dbg(page, 'give', { clock: 306 });

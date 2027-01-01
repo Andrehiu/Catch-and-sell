@@ -17,7 +17,7 @@ import { showChest, showTravel } from './cards';
 const PANEL = { x: 14, y: 600 - CUT, w: 362, h: 152 };
 const TRACK = { x: 34, y: 650 - CUT, w: 322, h: 20 };
 /** The scene moves up on a short screen, so there is still sea above the panel. */
-const SKY = Math.round(CUT * 0.36);
+const SKY = Math.round(CUT * 0.2);
 /** The water's surface. Above it the boat, below it the fish. */
 const SURF = SCENE.surface - SKY;
 const BOAT = { x: SCENE.boat.x, y: SCENE.boat.y - SKY };
@@ -91,6 +91,9 @@ export class FishView implements View {
   private readonly chest: Phaser.GameObjects.Image;
   /** The fish on its way to the hook, when the player chose one: where its mouth is, and the way it faces (-1 left, 1 right). */
   private chased: CaughtFish | null = null;
+  private chasedLucky = false;
+  /** How big it is drawn: it grows from its size in the school to its size on the hook. */
+  private zoom = 1;
   private mouth = { x: BOBBER.x, y: HOOK_Y, face: -1 };
   private bobX = BOBBER.x;
   private leap = 0;
@@ -139,7 +142,7 @@ export class FishView implements View {
     // Catch card
     this.cardBg = scene.add.graphics();
     this.cardFish = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132 - TRIM / 2, 280);
-    this.cardGold = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132 - TRIM / 2, 280).setTintFill(THEME.hex.gold).setAlpha(0.45);
+    this.cardGold = art(scene, fishArt('mangrove_jack'), CARD.w / 2, 132 - TRIM / 2, 280).setTintFill(THEME.hex.gold).setAlpha(0.68);
     const t = (y: number, size: number, color: string = THEME.ink) => text(scene, CARD.w / 2, y > 28 ? y - TRIM : y, '', size, color, wrap(300));
     this.cardTexts = { top: t(28, 14, THEME.soft), name: title(scene, CARD.w / 2, 236 - TRIM, '', 26), rarity: t(266, 15), info: t(292, 17), badge: t(318, 15, THEME.good), fact: t(366, 15, THEME.soft) };
     this.card = scene.add.container(CARD.x, CARD.y, [this.cardBg, this.cardFish, this.cardGold, ...Object.values(this.cardTexts)]).setVisible(false);
@@ -192,8 +195,10 @@ export class FishView implements View {
     if (at) this.app.core.firstTime('aim');
     const p = s ? this.shadowPos(s) : null;
     this.chased = s?.fish ?? null;
+    this.chasedLucky = !!s?.lucky;
+    this.zoom = s ? lane(s.lane).scale : 1;
     this.bobX = p ? Math.min(340, Math.max(286, p.x)) : BOBBER.x;
-    if (p && s) this.mouth = { x: p.x + s.dir * MOUTH.x * this.sizeOf(s.fish), y: p.y, face: s.dir };
+    if (p && s) this.mouth = { x: p.x + s.dir * MOUTH.x * this.sizeOf(s.fish) * this.zoom, y: p.y, face: s.dir };
     this.app.core.aim(s);
     this.castAge = 0;
     this.nibble = 0;
@@ -314,7 +319,11 @@ export class FishView implements View {
   private get resultAge(): number { return performance.now() - this.resultAt; }
 
   /** The line waits while you look at another screen; a caught fish goes to the shop. */
-  onLeave(): void { this.holds.clear(); this.dismiss(); }
+  onLeave(): void {
+    this.holds.clear();
+    if (this.leap > 0) this.showCard(); // left while it was still jumping: the card waits
+    else this.dismiss();
+  }
 
   private render(): void {
     const { session: s, app } = this, { core } = app, st = core.state, region = getRegion(st.region);
@@ -378,15 +387,21 @@ export class FishView implements View {
   private moveHooked(dt: number): void {
     const { session: s } = this, m = this.mouth, t = this.time, calm = this.app.calm();
     let x = this.bobX, y = HOOK_Y, face = m.face, quick = 1.6;
+    const on = s.fish ?? this.chased, room = on ? this.sizeOf(on) * 1.25 * (MOUTH.x + 0.46) : 0; // from the mouth to the tip of the tail
+    this.zoom += (1.25 - this.zoom) * (1 - Math.exp(-dt * 1.5));
     if (s.phase === 'waiting') {
       // it swims over, then noses at the hook
-      x += 16 + Math.sin(t * 1.3) * 9; y += Math.sin(t * 1.7) * 5; face = -1;
-      if (this.nibble > 0) x = this.bobX + 3;
+      face = m.x < x || x + room > W ? 1 : -1;
+      if (this.castAge > 1.5) face = Math.sign(m.face) || face;
+      if (face < 0 && x + room > W) face = 1;
+      if (this.nibble > 0) x -= face * 3;
+      else { x -= face * (16 + Math.sin(t * 1.3) * 9); y += Math.sin(t * 1.7) * 5; }
     } else if (s.phase === 'bite') quick = 14;
     else if (s.phase === 'reeling') {
       const swing = calm ? 0 : Math.sin(t * 1.15) + Math.sin(t * 2.7) * 0.35;
       x = 262 + swing * 66; y = SURF + 34 + (1 - s.meter) * (PANEL.y - SURF - 96) + (calm ? 0 : Math.sin(t * 3.1) * 7);
       if (!calm) face = Math.cos(t * 1.15) > 0 ? 1 : -1;
+      if (face < 0) x = Math.min(x, W - room);
       quick = 3.2;
     } else if (this.resultOpen && s.outcome !== 'caught') { x = m.x + 260; y = m.y + 30; face = 1; quick = 1.3; }
     else return;
@@ -396,12 +411,12 @@ export class FishView implements View {
   }
 
   private renderHooked(t: number): void {
-    const { session: s } = this, fish = s.phase === 'waiting' || s.phase === 'bite' ? this.chased : this.resultOpen || s.phase === 'reeling' ? s.fish : null;
+    const { session: s } = this, fish = s.phase === 'waiting' || s.phase === 'bite' ? this.chased : this.resultOpen || s.phase === 'reeling' ? s.fish ?? this.chased : null;
     const up = this.leap > 0, caught = s.outcome === 'caught' && this.resultOpen;
     this.hooked.setVisible(!!fish && (!caught || up));
     if (!fish || !this.hooked.visible) return;
-    const m = this.mouth, w = this.sizeOf(fish) * 1.25, img = this.hooked;
-    this.look(img, fish, false, t * (s.phase === 'reeling' ? 13 : 7));
+    const m = this.mouth, w = this.sizeOf(fish) * this.zoom, img = this.hooked;
+    this.look(img, fish, this.chasedLucky, t * (s.phase === 'reeling' ? 13 : 7));
     img.setAlpha(up ? 1 : img.alpha * (this.resultOpen ? Math.max(0, 1 - this.resultAge / MSG_MS) : 1));
     const face = Math.sign(m.face || -1) * Math.max(0.2, Math.abs(m.face)), k = w / img.width;
     if (up) { // over the water in an arc
@@ -420,11 +435,11 @@ export class FishView implements View {
   private look(img: Phaser.GameObjects.Image, fish: CaughtFish, lucky: boolean, beat: number): void {
     const { core } = this.app, sp = getSpecies(fish.speciesId)!, { hex } = THEME, known = !!core.state.dex[sp.id];
     img.setTexture(swimArt(sp.id), this.app.calm() ? 0 : Math.floor(beat) % SWIM_FRAMES);
-    const shiny = lucky || !known && (sp.rarity === 'legendary' || !!fish.golden);
-    if (known && !lucky) { img.setTint(fish.golden ? GOLD_TINT : blend(hex.white, this.tone, 0.6)).setAlpha(1); return; }
+    const shiny = lucky || sp.rarity === 'legendary' || !!fish.golden;
+    if (known && !shiny) { img.setTint(blend(hex.white, this.tone, 0.6)).setAlpha(1); return; }
     const dim = !!getRegion(core.state.region).dark || darkness(core.state.clock) > 0.5;
     if (!shiny && !dim) { img.setTint(hex.silhouette).setAlpha(0.82); return; }
-    img.setTintFill(lucky ? hex.lucky : shiny ? hex.glow : hex.moonlit).setAlpha(shiny ? 0.85 + (this.app.calm() ? 0 : 0.15 * Math.sin(this.time * 5)) : 0.82);
+    img.setTintFill(lucky ? hex.lucky : shiny ? hex.glow : hex.moonlit).setAlpha(shiny ? 0.85 + (this.app.calm() ? 0 : 0.15 * Math.sin(this.time * 5)) : getRegion(core.state.region).dark ? 0.95 : 0.82);
   }
 
   private tone = 0xffffff;

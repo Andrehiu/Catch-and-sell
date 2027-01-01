@@ -79,7 +79,7 @@ export function showTravel(app: App): void {
     REGIONS.forEach((r, i) => {
       const y = 62 + i * 76, open = app.core.regionOpen(r.id), here = app.core.state.region === r.id;
       const list = speciesInRegion(r.id), found = list.filter((f) => app.core.state.dex[f.id]).length;
-      const pic = c.add(postcard(c.scene, r.id, L, y, 294, 68, 158));
+      const pic = c.add(postcard(c.scene, r.id, L, y, 294, 68, 186));
       c.add(c.scene.add.graphics().lineStyle(8, THEME.hex.paper, 1).strokeRoundedRect(L - 4, y - 4, 302, 76, 16)); // rounds the corners
       if (!open) pic.setTint(0x8f8f8f).setAlpha(0.55);
       c.add(c.scene.add.graphics().fillStyle(THEME.hex.paper, here ? 0.97 : 0.88).fillRoundedRect(L + 6, y + 8, 196, 52, 12));
