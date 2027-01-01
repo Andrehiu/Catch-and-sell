@@ -57,7 +57,7 @@ const step=dt=>{T+=dt;t+=dt;
  for(const p of parts){p.vy+=420*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt*.9}parts=parts.filter(p=>p.l>0&&p.y<SEA+8);
  if(R()<dt*1.5)bubbles.push(mkb([30+R()*330,590]));for(const b of bubbles){b.y-=b.v*dt;b.x+=Math.sin(T*2+b.s)*6*dt}bubbles=bubbles.filter(b=>b.y>SEA+8)};
 const mkb=p=>({x:p[0],y:p[1],r:1.5+R()*3.5,v:22+R()*22,s:R()*9});
-const mouth=f=>{const s=f.d<0?-1:1,r=f.rot*(f.d<0?-1:1);const lx=s*f.w*.335,ly=f.w*.022;return[f.x+lx*Math.cos(r)-ly*Math.sin(r),f.y+lx*Math.sin(r)+ly*Math.cos(r)]};
+const mouth=f=>{const s=f.d<0?-1:1,r=f.rot*(f.d<0?-1:1);const lx=f.face*f.w*.335,ly=f.w*.022;return[f.x+lx*Math.cos(r)-ly*Math.sin(r),f.y+lx*Math.sin(r)+ly*Math.cos(r)]};
 const drawFish=f=>{const k=K[f.k].k,w=f.w,h=w*.5625,i=((Math.floor(f.f)%12)+12)%12;c.save();c.translate(f.x,f.y);c.rotate(f.rot*(f.d<0?-1:1));let sx=-f.face;if(Math.abs(sx)<.25)sx=.25*(sx<0?-1:1);c.scale(sx,1);c.globalAlpha=f===hook?1:.35+.65*f.z;c.drawImage(img[k],i*400,0,400,225,-w/2,-h/2,w,h);c.restore()};
 const wave=(off,a,col,y0,h)=>{c.beginPath();c.moveTo(-5,y0+h);for(let x=-5;x<=395;x+=6)c.lineTo(x,y0+Math.sin(x*.032+T*1.1+off)*a+Math.sin(x*.071-T*.8+off)*a*.5);c.lineTo(395,y0+h);c.closePath();c.fillStyle=col;c.fill()};
 const draw=()=>{c.setTransform(2,0,0,2,0,0);c.drawImage(img.bg,0,0,390,844);
