@@ -1,7 +1,7 @@
 import { getSpecies } from '../data/fish';
 import { CUSTOMERS } from '../data/customers';
 import { getTreasure } from '../data/treasures';
-import { isRegionId } from '../data/regions';
+import { DEFAULT_REGION, isRegionId, type RegionId } from '../data/regions';
 import type { CaughtFish } from './fish';
 import { parseWish } from './wish';
 import { SAVE_VERSION, createDefaultState, type DexEntry, type FishRequest, type GameState, type Stats } from './state';
@@ -171,6 +171,14 @@ function keepOnce(storage: StorageLike, key: string, raw: string): void {
   } catch {
     /* storage full or blocked: play on */
   }
+}
+
+/** Where the saved game is, without loading it: only to choose which pictures to fetch first. */
+export function savedRegion(storage: () => StorageLike): RegionId {
+  try {
+    const r = (JSON.parse(storage().getItem(SAVE_KEY) ?? '{}') as { region?: unknown } | null)?.region;
+    return isRegionId(r) ? r : DEFAULT_REGION;
+  } catch { return DEFAULT_REGION; }
 }
 
 export function saveState(storage: StorageLike | null, state: GameState): boolean {

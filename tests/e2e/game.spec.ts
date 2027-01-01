@@ -169,6 +169,36 @@ test('buying a boat opens new waters and sails there', async ({ page }) => {
   expect(await dbg(page, 'tab')).toBe('fish');
 });
 
+test('each water loads when you sail there, and only that one stays in memory', async ({ page }) => {
+  const errors: string[] = [], sea = ['coral_bay', 'north_atlantic', 'amazon_river', 'frozen_fjord', 'sakura_coast', 'midnight_trench'];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await closeAll(page);
+  await dbg(page, 'give', { upgrades: { boat: 5 } });
+  expect(await dbg(page, 'waters')).toEqual(['coral_bay']);
+  for (const region of [...sea.slice(1), sea[0]]) {
+    await dbg(page, 'give', { region });
+    await page.waitForFunction((r) => { const w = (window as any).__debug.waters(); return w.length === 1 && w[0] === r; }, region);
+  }
+  // quick changes end at the last one asked for
+  for (const region of ['sakura_coast', 'amazon_river', 'frozen_fjord']) await dbg(page, 'give', { region });
+  await page.waitForFunction(() => String((window as any).__debug.waters()) === 'frozen_fjord');
+  await page.reload();
+  await ready(page);
+  expect(await dbg(page, 'waters')).toEqual(['frozen_fjord']); // the saved game starts there
+  expect(errors).toEqual([]);
+});
+
+test('a water that fails to load comes when the connection is back', async ({ page }) => {
+  await closeAll(page);
+  let broken = true;
+  await page.route('**/art/scene_north_atlantic.webp', (r) => (broken ? r.abort() : r.continue()));
+  await dbg(page, 'give', { upgrades: { boat: 1 }, region: 'north_atlantic' });
+  await page.waitForTimeout(1500);
+  expect(await dbg(page, 'waters')).toEqual(['coral_bay']); // still a whole picture, not a broken one
+  broken = false;
+  await page.waitForFunction(() => String((window as any).__debug.waters()) === 'north_atlantic');
+});
+
 test('the shop sells while you are away', async ({ page }) => {
   await closeAll(page);
   await dbg(page, 'pauseShop', true);

@@ -1,12 +1,12 @@
 # Roadmap
 
-## Current state (2027-01-01)
+## Current state (2027-01-02)
 - **Live:** v1.3, the 3D toy look (commit 2fd9342).
 - **Roll back to:** cbaaaa5 (v1.2). The save did not change.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
 - **Next:** the owner's verdict on the toy look; if they like it, the shop, aquarium, regulars and small items in the same style.
-- **Known, small:** a double tap on "Keep fishing" also casts (since v1.1). The pictures take about 160 MB unpacked, was 100: watch for reloads on old phones; loading swim sheets per water is the fix.
+- **Known, small:** a double tap on "Keep fishing" also casts (since v1.1).
 - **After that:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
 - **Not tested:** a real phone (Safari sound, frame rate, notch; web sound usually stays silent when the ring switch is on mute), and the pacing with a person instead of a bot.
@@ -83,6 +83,7 @@ Proposals only; dev-sop takes no new rules until 3 releases have shipped.
 - **"Free rein" has no mode in lite:** which gates stay (going live, packages, hosts) had to be worked out. One line would settle it.
 - **A test that fails once is a bug report:** CI passed on the branch and failed on `main` for the same commit. It was a real lost tap, not a flaky test.
 - **Check CI on `main` after a release too:** the deploy went green while that run failed.
+- **Count unpacked picture memory, not file size:** 2.4 MB of files was 161 MB in memory. Loading one water at a time made it 87 MB. Nothing in the release steps asks for this number.
 - **See-through layers are the cost:** one grey sheet over the sea took a tenth of the frame rate; tinting the picture under it is free.
 - **Time limits in tests count game time:** a 4 s wall-clock limit passed here and failed on `main`, where frames are slower. The game was fine.
 - **Short timers need a real clock:** locks counted in game time ran several times too long on slow frames.

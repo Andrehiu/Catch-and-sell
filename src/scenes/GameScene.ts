@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { customerArt, THEME, art, setArt } from '../art/manifest';
+import { customerArt, THEME, art, setArt, watersLoaded } from '../art/manifest';
 import { Audio } from '../audio/audio';
 import { CUSTOMERS } from '../data/customers';
 import { LETTERS } from '../data/letters';
@@ -287,6 +287,7 @@ export class GameScene extends Phaser.Scene {
       forceChest: () => { views.fish.session.chest = { at: 0.82, got: 0 }; },
       gild: () => { for (const s of this.core.school.shadows) s.fish.golden = true; },
       hint: () => views.fish.hint,
+      waters: () => watersLoaded(this.textures),
       tab: () => this.tab,
       modal: () => modals.open,
       closeModal: () => modals.close(),
@@ -306,6 +307,7 @@ declare global {
       state(): unknown;
       give(patch: Record<string, unknown>): void;
       phase(): string;
+      waters(): string[];
       forceBite(): boolean;
       forceCatch(): boolean;
       forceChest(): void;

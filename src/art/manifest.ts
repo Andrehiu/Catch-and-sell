@@ -1,7 +1,7 @@
 /**
  * Art manifest: the only place that knows what things look like.
  * Everything visual is requested by id (`fish.arapaima`, `scene.coral_bay`, `ui.coin` …).
- * Style D (painted storybook): the pictures are baked from the SVG sources in art/ by `npm run art`.
+ * Fish, waters and boats are 3D toys from art/toy; the rest is baked from the SVG sources in art/ by `npm run art`.
  * To change style, replace the files, the sizes below and THEME; nothing else needs to know.
  */
 import type Phaser from 'phaser';
@@ -84,15 +84,45 @@ export const ART: Record<string, ArtEntry> = {
 /** What every fishing scene shares: where the moon goes at night, the water's surface, and the picture of the boat with the rod hand in it. */
 export const SCENE = { moon: [220, 142], surface: 315, boat: { x: 130, y: 228 }, hand: { x: 46, y: 39 }, front: 370 } as const;
 
-export function preloadArt(load: Phaser.Loader.LoaderPlugin): void {
-  for (const id of missingArt(load.textureManager)) {
+/** The big pictures of one water: its scene, its plants and its swimming fish. Only the water you are in is kept in memory. */
+const waterArt = (region: string): string[] => [sceneArt(region), frontArt(region), ...FISH.filter((f) => f.region === region).map((f) => swimArt(f.id))];
+const hasWater = (textures: Phaser.Textures.TextureManager, region: string): boolean => waterArt(region).every((id) => textures.exists(id));
+/** The waters in memory now. */
+export const watersLoaded = (textures: Phaser.Textures.TextureManager): string[] => REGIONS.map((r) => r.id as string).filter((r) => textures.exists(sceneArt(r)));
+
+let nextTry = 0;
+/** True once this water's pictures are there. Until then it fetches them, so call it again. */
+export function readyWater(scene: Phaser.Scene, region: string): boolean {
+  if (hasWater(scene.textures, region)) { nextTry = 0; return true; }
+  if (!scene.load.isLoading() && performance.now() > nextTry) {
+    nextTry = performance.now() + 1500; // no hurry while the connection is down
+    scene.load.maxRetries = 3;
+    queue(scene.load, waterArt(region));
+    scene.load.start();
+  }
+  return false;
+}
+/** Free the other waters' memory. Nothing on screen may still use them. */
+export function dropOtherWaters(textures: Phaser.Textures.TextureManager, region: string): void {
+  for (const { id: r } of REGIONS) if (r !== region) for (const id of waterArt(r)) if (textures.exists(id)) textures.remove(id);
+}
+
+/** Everything the game needs to start in this water. */
+export function preloadArt(load: Phaser.Loader.LoaderPlugin, region: string): void { queue(load, missingArt(load.textureManager, region)); }
+
+function queue(load: Phaser.Loader.LoaderPlugin, ids: string[]): void {
+  for (const id of ids) {
+    if (load.textureManager.exists(id)) continue;
     const url = `art/${ART[id].file}.webp`, f = ART[id].frame;
     if (f) load.spritesheet(id, url, { frameWidth: f[0], frameHeight: f[1] });
     else load.image(id, url);
   }
 }
 /** Pictures that are not loaded (yet, or because the connection dropped). */
-export const missingArt = (textures: Phaser.Textures.TextureManager): string[] => Object.keys(ART).filter((id) => !textures.exists(id));
+export function missingArt(textures: Phaser.Textures.TextureManager, region: string): string[] {
+  const later = new Set(REGIONS.filter((r) => r.id !== region).flatMap((r) => waterArt(r.id)));
+  return Object.keys(ART).filter((id) => !later.has(id) && !textures.exists(id));
+}
 
 /** Add a picture at logical width `width` (default: its natural logical size), whatever its real pixel size. */
 export function art(scene: Phaser.Scene, id: string, x: number, y: number, width?: number): Phaser.GameObjects.Image {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MOUTH, RARITY_COLOR, RARITY_TINT, SCENE, SWIM_FRAMES, THEME, anglerArt, art, fishArt, fishSmallArt, frontArt, GOLD_TINT, sceneArt, setArt, swimArt } from '../art/manifest';
+import { MOUTH, RARITY_COLOR, RARITY_TINT, SCENE, SWIM_FRAMES, THEME, anglerArt, art, fishArt, fishSmallArt, frontArt, GOLD_TINT, dropOtherWaters, readyWater, sceneArt, setArt, swimArt, watersLoaded } from '../art/manifest';
 import { getSpecies, speciesInRegion } from '../data/fish';
 import { getRarity } from '../data/rarities';
 import { getRegion } from '../data/regions';
@@ -106,22 +106,23 @@ export class FishView implements View {
   private region = '';
 
   constructor(private readonly app: App, readonly session: FishingSession) {
-    const { scene, core } = app;
-    this.bg = art(scene, sceneArt(core.state.region), 0, -SKY).setOrigin(0, 0);
+    const { scene } = app;
+    const here = watersLoaded(scene.textures)[0];
+    this.bg = art(scene, sceneArt(here), 0, -SKY).setOrigin(0, 0);
     const stars = Array.from({ length: 22 }, (_, i) => scene.add.circle((i * 97) % 380 + 5, 62 - SKY + ((i * 53) % 74), 0.8 + (i % 3) * 0.4, 0xfff8e0, 0.5 + (i % 4) * 0.12));
     this.moon = art(scene, 'ui.moon', SCENE.moon[0], Math.max(SCENE.moon[1] - SKY, 146), 62);
     this.sky = scene.add.container(0, 0, [...stars, this.moon]);
     this.rays = scene.add.graphics();
     this.school = scene.add.container(0, 0);
     for (let i = 0; i < 7; i++) this.bubbles.push(art(scene, 'ui.bubble', 0, 0, 6 + (i % 3) * 3).setAlpha(0.7));
-    this.plants = [0, 1].map((i) => art(scene, frontArt(core.state.region), i * W, SCENE.front + 240 - SKY).setOrigin(i, 1));
+    this.plants = [0, 1].map((i) => art(scene, frontArt(here), i * W, SCENE.front + 240 - SKY).setOrigin(i, 1));
     this.rain = scene.add.graphics();
     this.chest = art(scene, 'ui.chest', 0, TRACK.y + 10, 30).setVisible(false);
     this.line = scene.add.graphics();
     this.surface = scene.add.graphics();
     this.boat = art(scene, anglerArt(0), BOAT.x, BOAT.y);
     this.bobber = art(scene, 'ui.bobber', BOBBER.x, BOBBER.y, 20);
-    this.hooked = art(scene, swimArt('mangrove_jack'), BOBBER.x, HOOK_Y, 90).setVisible(false);
+    this.hooked = art(scene, fishSmallArt('mangrove_jack'), BOBBER.x, HOOK_Y, 90).setVisible(false);
     this.bang = title(scene, BOBBER.x, BOBBER.y - 50, '!', 46, THEME.paper, { stroke: THEME.accent, strokeThickness: 8 });
 
     const placePanel = panel(scene, 14, 66, 232, 50, THEME.hex.paper, 16, 0.92);
@@ -327,11 +328,13 @@ export class FishView implements View {
 
   private render(): void {
     const { session: s, app } = this, { core } = app, st = core.state, region = getRegion(st.region);
-    if (st.region !== this.region) {
+    fit(this.place.setText(region.name), 206);
+    if (st.region !== this.region && readyWater(app.scene, st.region)) { // until its pictures are there, the last water stays
       this.region = st.region;
       setArt(this.bg, sceneArt(region.id));
       this.plants.forEach((p, i) => setArt(p, frontArt(region.id)).setFrame(i));
-      fit(this.place.setText(region.name), 206);
+      for (const img of [...this.swimmers.values(), this.hooked]) img.setTexture(fishSmallArt('mangrove_jack')); // let go of the old water's fish
+      dropOtherWaters(app.scene.textures, st.region);
     }
     const dark = region.dark ? 0 : darkness(st.clock);
     this.sky.setAlpha(dark);
@@ -434,7 +437,8 @@ export class FishView implements View {
   /** A kind you have caught shows its colours. Until then it is a dark shape. */
   private look(img: Phaser.GameObjects.Image, fish: CaughtFish, lucky: boolean, beat: number): void {
     const { core } = this.app, sp = getSpecies(fish.speciesId)!, { hex } = THEME, known = !!core.state.dex[sp.id];
-    img.setTexture(swimArt(sp.id), this.app.calm() ? 0 : Math.floor(beat) % SWIM_FRAMES);
+    if (img.scene.textures.exists(swimArt(sp.id))) img.setTexture(swimArt(sp.id), this.app.calm() ? 0 : Math.floor(beat) % SWIM_FRAMES);
+    else img.setTexture(fishSmallArt(sp.id));
     const shiny = lucky || sp.rarity === 'legendary' || !!fish.golden;
     if (known && !shiny) { img.setTint(blend(hex.white, this.tone, 0.6)).setAlpha(1); return; }
     const dim = !!getRegion(core.state.region).dark || darkness(core.state.clock) > 0.5;
@@ -473,7 +477,7 @@ export class FishView implements View {
       seen.add(s.id);
       const p = this.shadowPos(s);
       let img = this.swimmers.get(s.id);
-      if (!img) { img = art(this.app.scene, swimArt(s.fish.speciesId), 0, 0); this.swimmers.set(s.id, img); this.school.add(img); }
+      if (!img) { img = art(this.app.scene, fishSmallArt(s.fish.speciesId), 0, 0); this.swimmers.set(s.id, img); this.school.add(img); }
       this.look(img, s.fish, s.lucky, this.time * (4 + s.speed * 30) + s.id * 3);
       const fade = Math.min(1, s.age / 0.8, s.left / 1.5), solid = img.tintFill; // the engine draws bright edges on a filled shape that fades, so those shrink instead
       img.setScale((this.sizeOf(s.fish) * lane(s.lane).scale * (solid ? fade : 1)) / img.width).setPosition(p.x, p.y).setFlipX(s.dir > 0).setAlpha(img.alpha * (solid ? 1 : fade));
