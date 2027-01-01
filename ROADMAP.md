@@ -5,7 +5,7 @@
 - **Roll back to:** 1225ea6 (v1.1). v1.2 progress survives it, but v1.1 may sell a fish that was set aside for a wish.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
-- **Next: v1.3, nicer fishing graphics (owner's ask, 2026-12-31).** The owner finds the game fun and leans to look B: boat on top, the fish swimming and fighting in view below the water. They want it much nicer than the first mock-up. Waiting on their picks from a board of 12 styles. Then: a moving Coral Bay mock-up in that style, their yes, a frame-rate check, and only then the other five waters.
+- **Next: v1.3, nicer fishing graphics (owner's ask, 2026-12-31).** Look B (boat on top, fish seen below the water) in a soft 3D toy style, calm mood: the owner's pick, 2027-01-01. A moving mock-up of Coral Bay is ready in `art/toy/`. Waiting on their yes to the look, and to Blender as the tool that makes the pictures (the game would still load only pictures). Then: Coral Bay in the real game, a frame-rate check, the other five waters, six boats, 36 fish, and the other screens to match.
 - **What was weak in the first mock-up of B:** flat shapes, coral that looks cut out, light that never touches the fish or boat, no sense of near and far.
 - **After that:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
