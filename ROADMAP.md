@@ -1,11 +1,11 @@
 # Roadmap
 
 ## Current state (2027-01-01)
-- **Live:** v1.2 plus faster rain (commit cbaaaa5).
-- **Roll back to:** 1225ea6 (v1.1). v1.2 progress survives it, but v1.1 may sell a fish that was set aside for a wish.
+- **Live:** v1.3, the 3D toy look (commit 2fd9342).
+- **Roll back to:** cbaaaa5 (v1.2). The save did not change.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
-- **v1.3, the toy look, is built on the work branch** (brief below); release it after the checks, then the shop, aquarium and regulars in the same style if the owner likes it.
+- **Next:** the owner's verdict on the toy look; if they like it, the shop, aquarium, regulars and small items in the same style.
 - **Known, small:** a double tap on "Keep fishing" also casts (since v1.1). The pictures take about 160 MB unpacked, was 100: watch for reloads on old phones; loading swim sheets per water is the fix.
 - **After that:** the owner's playtest notes; then pacing and reel feel from what a person says, not the bot.
 - **Private playtest build:** `npm run build && node scripts/one-file.mjs <out.html>` packs the game into one page. Its save is separate from the live game's.
