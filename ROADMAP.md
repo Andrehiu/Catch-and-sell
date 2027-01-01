@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Current state (2027-01-02)
-- **Live:** v1.3, the 3D toy look (commit 2fd9342).
-- **Roll back to:** cbaaaa5 (v1.2). The save did not change.
+- **Live:** v1.3.1, the 3D toy look, one water in memory at a time (commit a08201b).
+- **Roll back to:** 2fd9342 (v1.3) or cbaaaa5 (v1.2, the painted look). The save did not change.
 - **The owner's go-ahead (2026-12-30):** ship anything in this repo without asking. Tests, the checker, and the stops in `docs/security.md` still apply.
 - **Known, small:** closing the app with a won chest still unopened saves the treasure but never shows its card. A fix needs a new save field, so do it with the next change to the save.
 - **Next:** the owner's verdict on the toy look; if they like it, the shop, aquarium, regulars and small items in the same style.
